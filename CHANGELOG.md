@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.1.9 (release candidate)
+
+- Run `caelo connect --help` to choose a local MCP settings format. Caelo prints settings for review without editing your client or approving any tools.
+- Terminal login requires an interactive session and shows the code expiry. Guard setup stays in the signed-in browser. Account checks show confirmed repository capacity and keep Quick Fix orders visible when Guard cannot be confirmed.
+- Repair previews explain how to recover a purchase and cancel safely. Noninteractive repairs accept grants through standard input without waiting silently for a keyboard.
+
+## 0.1.8
+
+- Guard strict CI returns incomplete coverage when credentials are missing, the subscription is inactive or the account service cannot be reached.
+- `caelo guard watch` checks approved revenue, AI cost, journey, performance, configuration, backup, dependency, migration, code review and incident evidence on a trusted runner. Missing inputs remain visible as incomplete coverage.
+- Guard signs local results, verifies receipt history and checks coverage through a separate heartbeat. Recovery alerts retry after rejected delivery, and `caelo guard weekly --send` sends a summary to an approved notification destination.
+- Dependency inventory accepts exact installed prerelease versions and package aliases while preserving complete lockfile coverage and explicit package identity.
+- The `guard_policy` MCP tool drafts monitoring settings from plain English for review. It activates no checks. The desktop bundle contains five local tools, is named Caelo and credits Irth Labs.
+- Guard operation requires a confirmed subscription, trusted scheduling and supplied exports. Repair proposals and Quick Fix application still require review and the applicable signed grant.
+- Run `caelo --fix` in a project folder to review and approve all supported repairs together. Scripts can approve the specific preview with `--apply --all <id>`. Applying requires a valid Quick Fix grant. Scans, previews and undo remain free.
+
+## 0.1.7
+
+- Passport exports include just the latest observation by default. Use `--full-history` to share an entire timeline. Output permissions are checked before the signed record is written.
+- Local Passport records with signature verification, private review decisions and recurrence, history export, monthly summaries and opt-in local comparisons.
+- Optional repair and undo receipts. Guard supports review ownership and local comparison evidence. Incomplete comparisons withhold new-finding counts.
+- `passport_summary` adds an unsigned aggregate scan to MCP. `caelo connect` prints local stdio settings for common clients.
+
+- `caelo guard ci` runs Caelo Guard in your own GitHub Actions: it lists findings that are new since the pull request base or the previous push, with a fix prompt for each, in the job summary and a pull request comment, sends Slack or HTTPS alerts with counts only, and can fail on a new critical finding. Without an active Guard subscription it prints the normal local results. See docs/guard-ci.md.
+
+- `caelo --fix <path>` previews repairs as numbered changes, exposed keys first, and lists the steps that stay with you. It shows only the changed lines, with values masked. It changes nothing in the project. `--apply` (all or nothing, checked by a rescan) and `--undo` (with `--keep-edits` when you edited a file since) apply a plan after one Quick Fix purchase. A grant covers every change of the plan it was bought for, over several applies, and a signed-in terminal fetches it.
+- Two read-only MCP tools: `plan_fixes` returns the same plan, and `verify_fixes` checks repairs made by you or your agent. It searches the whole project for each key that was found, and calls everything else no longer detected, with the reason why that is not proof.
+- Prompt caching check (needs review): `ai-spend.no-prompt-cache` flags Anthropic calls that resend a growing conversation or tool loop, or a long fixed system prompt or tool list, when nothing in the project sets `cache_control` and the project is not on the Claude Agent SDK. The finding names what is overpaid, where to add `cache_control` (and when to use the 1 hour cache), and how to prove it with `usage.cache_read_input_tokens`.
+- AI spend checks (needs review): `ai-spend.unauthenticated-route` flags a request handler that calls OpenAI, Anthropic or Gemini with the app's own key and checks no user; `ai-spend.no-rate-limit` and `ai-spend.no-usage-cap` flag projects with AI routes and no rate limiter or usage cap anywhere. Each finding states what leaks, the fix, and how to prove the fix against the provider's usage report.
+- New check, off by default until it is measured: `browser.next-config-env` flags a secret-named or server-only key in the `env` block of `next.config`, which Next.js inlines into client code with or without a `NEXT_PUBLIC_` prefix. Turn it on with `CAELO_CANDIDATE_RULES=browser.next-config-env`.
+- Optional sign-in: `caelo login`, `caelo account` and `caelo logout`. You approve the sign-in on caelo.sh, and the CLI never sees your password. Scans still need no account and send nothing.
+- `caelo guard` opens Caelo Guard (US$249/month) for accounts with a confirmed subscription.
+- In a signed-in terminal, `--apply-fix` fetches a Quick Fix you paid for, so there is nothing to paste.
+- Interactive terminals may offer sign-in, or mention one relevant paid option, after the results. `caelo prompts off` stops this. `--json`, `--mcp`, CI and piped output are unchanged.
+- Irth Labs services are quoted on request. The report no longer shows a price for them.
+
 ## 0.1.6
 
 - Completed high-risk findings in CLI and MCP reports now link to the optional Irth Labs App Health Check. Free reports include local recheck guidance.

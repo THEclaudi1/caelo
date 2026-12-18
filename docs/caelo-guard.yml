@@ -1,0 +1,41 @@
+name: Caelo Guard
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  guard:
+    # Pushes to the default branch, and every pull request.
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Caelo Guard
+        env:
+          CAELO_GUARD_TOKEN: ${{ secrets.CAELO_GUARD_TOKEN }}
+          CAELO_SLACK_WEBHOOK: ${{ secrets.CAELO_SLACK_WEBHOOK }}
+          CAELO_ALERT_URL: ${{ secrets.CAELO_ALERT_URL }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "${BASE_SHA:-none}^{commit}" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/caelo-base" "$BASE_SHA"
+          fi
+          npx --yes caelo@latest guard ci . --base "$RUNNER_TEMP/caelo-base" --comment "$RUNNER_TEMP/caelo-comment.md"
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -s "$RUNNER_TEMP/caelo-comment.md" ]; then
+            gh pr comment "$PR" --body-file "$RUNNER_TEMP/caelo-comment.md"
+          fi

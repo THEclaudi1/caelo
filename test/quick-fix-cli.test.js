@@ -29,7 +29,7 @@ test("actual CLI previews locally, accepts only a signed stdin grant and checks 
   assert.doesNotMatch(cli(["."]).stdout, /Quick Fix|Health Check/);
   const envFile = path.join(repo, ".env");
   fs.writeFileSync(envFile, "DATABASE_PASSWORD=unitTestLocalValue3498\n");
-  assert.match(cli(["."]).stdout, /\$19 Quick Fix/);
+  assert.match(cli(["."]).stdout, /\$39 Quick Fix/);
   const json = cli([".", "--json"]);
   assert.ok(JSON.parse(json.stdout).findings.some(f => f.ruleId === "env.not-ignored"));
   assert.doesNotMatch(json.stdout, /Quick Fix|Health Check/);

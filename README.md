@@ -14,8 +14,8 @@ Irth Labs finds and fixes security flaws in AI-built products and cleans up busi
 npx caelo .
 ```
 
-It runs entirely on your machine. It reads your files as data, never executes your code, makes no
-network calls, and uses no AI model: every check is a fixed pattern, so the same folder always gives
+The scan runs entirely on your machine. It reads your files as data, never executes your code, makes no
+network calls, needs no account, and uses no AI model: every check is a fixed pattern, so the same folder always gives
 the same report. Secret values are redacted before they are printed (you see `[redacted] (43 chars)`,
 never the key).
 
@@ -28,14 +28,14 @@ This is the real output for a small, deliberately leaky demo app (the fixture is
 ```text
 Caelo roast: /home/you/my-app
 6 files examined, 0 skipped
-findings: 2 critical, 4 high, 0 medium, 0 low
-grade: Critical (2/100)
+findings: 2 critical, 1 high, 0 medium, 0 low
+grade: Critical (38/100)
 
 CRITICAL (2)
 - Stripe live secret key in source
     .env:2  (secrets.stripe-secret)
-    value: [redacted] (43 chars)
-    why: Matches the Stripe live secret key format.
+    value: [redacted] (45 chars)
+    why: Matches the Stripe live secret key format, in a file that a running app or its config can read (not a test, fixture, example or dataset).
     fix: Revoke this key in the provider dashboard now (assume it is compromised), issue a new one, keep it only in server-side environment variables, and purge it from git history.
 - Supabase service-role key in source
     src/lib/admin.ts:3  (secrets.supabase-service-role)
@@ -43,31 +43,16 @@ CRITICAL (2)
     why: A JWT with role=service_role bypasses row-level security. The anon key is fine; this one is not.
     fix: Roll the service-role key in Supabase, remove it from client-reachable code, and use it only in server-side code (API route, server action, edge function).
 
-HIGH (4)
+HIGH (1)
 - Env file with secret-looking values is not git-ignored [needs review]
     .env:1  (env.not-ignored)
     value: (.env sets STRIPE_SECRET_KEY)
     why: There is no git metadata in this folder, so Caelo cannot tell whether this file is committed. No .gitignore rule excludes it, and if this folder was exported or downloaded from a repository, the file was in that repository.
     fix: Add `.env*` and `!.env.example` to the root .gitignore. If the file was ever committed, remove it from history and rotate every secret it held.
-- Server-only key exposed to the browser [needs review]
-    src/lib/ai.ts:1  (browser.public-secret-name)
-    value: VITE_OPENAI_API_KEY
-    why: VITE_OPENAI_API_KEY has a browser-public prefix, so its value is bundled into the JavaScript every visitor downloads. This provider's keys are server-only; there is no browser-safe version.
-    fix: Keep only publishable or anon keys behind a public prefix. Move secret work to server-only code (API route, server action, edge function), rename the variable without the prefix, then roll the key.
-- RLS policy lets the role read and write every row [needs review]
-    supabase/migrations/001_init.sql:3  (supabase.permissive-policy)
-    value: profiles: for all to authenticated, condition is (true)
-    why: The condition is literally true, so any "authenticated" client can read, change and delete every row in profiles, not only its own.
-    fix: Scope the policy to the signed-in user, e.g. `using (auth.uid() = user_id)` and the same in `with check`.
-- Table created without row-level security [needs review]
-    supabase/migrations/001_init.sql:5  (supabase.rls-not-enabled)
-    value: no `enable row level security` for: invoices
-    why: No SQL file in this project turns on row-level security for these tables. In Supabase, a public-schema table with RLS off can be read and written by anyone holding the anon key. RLS switched on by hand in the dashboard would not show up here.
-    fix: Add `alter table <name> enable row level security;` plus policies that scope rows to their owner, then confirm the live state in the Supabase dashboard.
 
 Caelo matches known leak patterns in files. It does not run your app, so a clean scan is not proof the app is secure.
 After applying a fix, rerun npx caelo . from the project folder to check the result.
-Irth Labs can verify these findings and give you a fixed quote for repairs. Request the $490 App Health Check at https://www.irthlabs.com/start?service=app-health-check
+Irth Labs can verify these findings and give you a fixed quote for repairs. Request an App Health Check at https://www.irthlabs.com/start?service=app-health-check
 ```
 <!-- sample-output:end -->
 
@@ -77,15 +62,36 @@ format matches Caelo is confident about.
 
 ## What it checks
 
+On by default:
+
 | Check | Rule id | Severity |
 | --- | --- | --- |
-| Provider keys in files: Stripe live and restricted, OpenAI, Anthropic, AWS access key id, GitHub, SendGrid, Slack, Google, private key blocks, Supabase `sb_secret_` | `secrets.*` | critical or high |
+| A Supabase `sb_secret_` key in a file | `secrets.supabase-secret` | critical |
 | A Supabase `service_role` JWT (decoded locally; the anon key is not flagged) | `secrets.supabase-service-role` | critical |
-| A secret-sounding or server-only key behind a browser-public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `GATSBY_`, `PUBLIC_`) | `browser.public-secret-name` | high or medium |
-| Firestore, Storage and Realtime Database rules with no condition (`allow write: if true`, `".write": true`) | `firebase.open-rule` | critical for writes, lower for reads |
-| Postgres row-level-security policies whose condition is literally `true` | `supabase.permissive-policy`, `supabase.public-read-policy` | high, medium or low |
+| Provider keys in files a running app can read: Stripe, OpenAI, Anthropic, AWS, GitHub, SendGrid, Slack, Google, private key blocks | `secrets.*` | critical or high |
+| Env files that git tracks, or that git can see and nothing ignores | `env.committed`, `env.not-ignored` | high |
 | Supabase tables that no migration ever enables row-level security on | `supabase.rls-not-enabled` | high |
-| Env files that git tracks, or that nothing git-ignores | `env.committed`, `env.not-ignored` | high or low |
+| AI spend: AI routes with no rate limit, including routes that check no signed-in user | `ai-spend.no-rate-limit` | medium (needs review) |
+| AI spend: Anthropic conversation or tool loop with no `cache_control` | `ai-spend.no-prompt-cache` | medium (needs review) |
+| AI reliability: an OpenAI, Anthropic or Gemini client or call with no timeout, on a path a user waits on | `ai-reliability.no-timeout` | medium (needs review) |
+
+On 10 Dec 2026 we tested Caelo on 300 public projects that no fix was made from, with blind review.
+Two checks passed our bar of 80% real warnings: `ai-reliability.no-timeout` (33 of 40) and
+`ai-spend.no-rate-limit` (13 of 15). The other checks above fired too rarely in that test to prove.
+
+Off by default, because too many of their warnings in our blind tests were not real risks:
+
+| Check | Rule id | Real warnings in the latest blind test |
+| --- | --- | --- |
+| A server-only key behind a browser-public prefix | `browser.public-secret-name` | 7 of 16 |
+| A secret-named or server-only key in the `env` block of `next.config`, which Next.js ships to the browser with or without a prefix | `browser.next-config-env` | New, not measured yet |
+| Firestore, Storage and Realtime Database rules with no condition (`allow write: if true`, `".write": true`) | `firebase.open-rule` | 6 of 15 |
+| AI spend: a request handler that calls a model with the app's own key and checks no signed-in user | `ai-spend.unauthenticated-route` | 6 of 12 |
+| Postgres row-level-security policies whose condition is literally `true` | `supabase.permissive-policy`, `supabase.public-read-policy` | 2 of 8, 1 of 4 |
+| AI spend: no per-user credit, quota or usage cap anywhere in the project | `ai-spend.no-usage-cap` | 5 of 5, too few to prove |
+
+You can still turn them on with `CAELO_CANDIDATE_RULES`. Give it a comma list of rule ids, a family
+such as `firebase`, or `1` for all of them. Their findings are then marked as candidates.
 
 The grade starts at 100 and loses 25 per critical, 12 per high, 5 per medium and 2 per low finding:
 90 and up is `Solid`, 70 and up `Needs work`, 40 and up `At risk`, below that `Critical`.
@@ -123,6 +129,12 @@ Caelo is a pattern scanner, and it is honest about that:
 ```bash
 npx caelo <path>            # scan a folder and print the report
 npx caelo <path> --json     # the same result as JSON
+npx caelo --fix <path>      # preview repairs as diffs; changes nothing
+npx caelo login             # optional: sign in through caelo.sh
+npx caelo account           # your plan, what it includes, your purchases
+npx caelo guard             # check access and see where to open Guard
+npx caelo logout
+npx caelo prompts off       # hide sign-in and paid offers
 npx caelo --version
 npx caelo --help
 ```
@@ -164,11 +176,36 @@ npm install -g caelo
 
 Requires Node.js 18 or newer. The Nix flake supplies its own pinned runtime and locks the release source and npm dependency closure.
 
+## Local release records
+
+Create a signed Passport from the parent of a project. Use a public label that is safe to share. Each export needs a new filename outside the project.
+
+```sh
+caelo passport ./app --project "Example Shop" --release v1 --out ./v1.json
+caelo passport verify ./v1.json
+caelo passport ./app --release v2 --latest --out ./v2.json
+caelo passport export ./app --full-history --out ./history.json
+```
+
+Share the fingerprint separately with the recipient. The signature can detect changes to a record. The sender supplies project labels and evidence. A signature cannot establish their identity, certify the software or prove a secret was revoked. The signed history includes aggregate counts and any attached measurements. Private decisions, paths, rule details, source and signing keys stay out of the file. The default export shares one observation. Only add `--full-history` to share the saved timeline, including its attached measurements.
+
+Use `caelo passport --help` for local review, monthly summaries, evidence imports and optional comparisons. See [the Passport guide](https://github.com/arthi-arumugam-git/caelo/blob/master/docs/passport.md) for privacy, recovery and limits. Free local records require no subscription.
+
 ## Use it inside your editor (MCP)
 
 Caelo is also an MCP server, so you can scan your repo without leaving Cursor, Claude Code, Windsurf
-or any MCP client. The server exposes one tool, `roast_project`, which takes the folder path and
-returns the same report as the CLI.
+or any MCP client. This build exposes five read-only tools.
+
+- `roast_project` takes the folder path and returns the same report as the CLI.
+- `plan_fixes` takes the folder path and returns numbered repairs, with the changed lines masked, for your agent to make.
+- `verify_fixes` takes the folder path and the plan's `id` (or the earlier findings) and returns what is no longer
+  detected and why that is not proof, what remains, what is in doubt and what is new. With the `id` it also searches the
+  whole project, build folders included, for each key that was found.
+- `passport_summary` returns aggregate counts from a fresh scan. It cannot access private history or sign a Passport.
+- `guard_policy` drafts a policy for human review. Try "Check renewals and watch AI spending."
+  Inspect the listed checks and limitations, then supply the required data sources. No schedule or network target is activated by chat.
+
+Run `caelo connect --help` from a persistent installation to see the available settings formats. For example, `caelo connect cursor` prints a local MCP configuration. Review and merge only the Caelo entry into your client's settings. The paths are specific to this computer. Caelo does not edit settings or grant permissions. Local MCP tools work without a Caelo account. Never give a model your password, terminal code, recovery code or paid grant.
 
 **Cursor** (one click):
 
@@ -260,12 +297,79 @@ The badge says a scan was run. It is not a certificate.
 
 - `lib/scan.js` walks the folder and reads files. `lib/rules.js` holds every rule as a regular
   expression or a small state machine. `lib/git.js` parses `.git/index`. `lib/report.js` formats the
-  result. Nothing in `lib/` opens a network connection.
+  result. None of them opens a network connection.
+- `lib/account-api.js` handles account access and optional Guard notifications. Only explicitly configured
+  live Guard journeys contact test targets. A free project scan and the MCP tools operate locally.
 - The one dependency, `@modelcontextprotocol/sdk`, is loaded only for `--mcp`.
 - Tests: `npm test`. Every rule has a "should flag" case and a "should not flag" case, and one test
   checks that Caelo scanning its own repository finds nothing.
 
 Found a false positive or a miss? Please open an issue with the smallest file that reproduces it.
+
+## Preview and apply repairs
+
+```sh
+caelo fix                               # review all repairs, then approve once
+caelo fix ./my-app                      # review another project
+caelo undo                              # restore the last repair
+caelo undo --keep-edits                 # keep files you edited after the repair
+
+# Advanced selection and scripts
+npx caelo --fix .                        # preview: numbered changes, diffs, what stays with you
+npx caelo --fix . --apply                # apply the safe changes
+npx caelo --fix . --apply --include 2,5  # also apply the review changes you name
+npx caelo --fix . --undo                 # put the files of the last apply back
+npx caelo --fix . --undo --keep-edits    # the same, but keep the files you edited since
+```
+
+After installing Caelo, run `caelo fix` from your project root. With no global install, use `npx caelo fix`. Read the masked changes, then type `apply` to approve every supported
+edit shown, including changes that can affect app behavior. Press Enter to stop. A signed-in terminal checks for
+your Quick Fix purchase after approval. Otherwise paste the grant when prompted. No purchase happens in the CLI.
+Caelo reports remaining findings, manual steps and any edits that need another preview.
+
+The short commands also accept a project path. JSON output and redirected input or output keep previews read-only.
+The older `caelo --fix <path>` remains a read-only preview. `caelo --fix` without a path retains its interactive approval.
+Use `caelo ./fix` or `caelo ./undo` to scan folders named after these commands. In scripts, an existing folder named
+`fix` or `undo` also wins for a bare name or that name with `--json`. For scripts, review
+`caelo --fix . --json`, then pass its `id` to `caelo --fix . --apply --all <id>` with the grant on standard
+input. The ID selects the reviewed plan. A changed plan requires a fresh preview.
+
+The preview and `caelo undo` are free. `--apply` needs one Quick Fix purchase for the plan: the preview prints a
+`caelo.sh/fix#...` link for it, and one purchase covers every change in that plan for that project, over any number of
+applies. You can also make the previewed changes yourself and rescan. Add `--json` for a machine-readable plan.
+
+- **Safe** changes only add an ignore rule for an env file that git does not track. A deploy that uploads the folder may
+  stop sending that file, so set its variables in the host's settings. **Review** changes can alter how the app behaves,
+  so approve them by number or as part of the whole plan. **Manual** items are steps that no edit can do.
+- A key in your code is always a manual item. Caelo says how to revoke it and where to read the new one, and does not move
+  it, because it cannot prove what else in your app reads the environment.
+- A preview shows the file, the line number and the changed lines, and no other line of your files. Values from your
+  project are masked in the changed lines too. `--json` has every detail.
+- An apply is all or nothing. Caelo checks that the files are unchanged, saves the originals, writes, and rescans. If a
+  finding is still there, a new one appears or the scan is incomplete, it puts every file back.
+- **No longer detected is not the same as fixed.** A rescan looks for known patterns. It cannot tell whether a limit is
+  used by your routes or whether an SQL rule was run on your live database.
+- `--undo` covers the last apply. If you edited one of its files since, for example to put a new key in `.env`, it changes
+  nothing and names the file. With `--keep-edits` it keeps your version, puts the other files back, saves the originals
+  of the edited files in Caelo's private folder and prints where. Those copies can hold secrets: delete them after use.
+- If an apply or undo is interrupted, the next apply or `--undo` first puts the files back. A preview asks you to do so.
+  Do this before you copy the folder or move it to another disk: in the new place Caelo does not know about it.
+- A grant covers every change of the plan it was bought for, in any order and over several applies, also after an undo,
+  and never a change that came later. Bought changes keep their numbers. New lines in `.env`, an existing
+  `.env.example` and other line endings are fine. If you edited the lines of a bought change, or the file both above and
+  below it, Caelo refuses instead of guessing, and says what you can do.
+- A grant is for one project folder on one computer. You can rename the folder or move it on the same disk. A copy, a new
+  clone or a folder moved to another disk is another folder, even at the same path. New plans also identify
+  the local Git checkout. Replacing its `.git` directory or worktree marker requires a new plan. Normal commits
+  and branch switches keep that identity. Caelo still checks the exact edits before applying them.
+- In a terminal signed in with `caelo login`, Caelo fetches the grant from caelo.sh and sends only plan identifiers.
+- Caelo's private folder is `%LOCALAPPDATA%\caelo\quick-fixes` on Windows and `~/.local/state/caelo/quick-fixes` elsewhere. It
+  keeps the original and new bytes of the last apply, which can contain secrets, until you undo it or apply again. It also
+  keeps masked findings, salted hashes of the keys found, and the changes of a plan that can be bought, all without raw
+  secrets. Plans are deleted after 90 days, except one whose grant you used. Use a grant within 90 days of the preview.
+  Nothing from this folder is sent.
+- Caelo never runs your code, so run your own tests after a change.
+- A key that was exposed stays exposed until you revoke it at its provider.
 
 ## Fix an untracked .env
 
@@ -279,23 +383,44 @@ npx caelo --preview-fix . --file packages/api/.env
 
 The preview and apply commands require an installed Git executable. Use the host CLI for a writable project and persistent private plan storage.
 
-You can add the previewed rule yourself and rerun `npx caelo .` for free. When checkout is available, the optional US$19 Quick Fix applies and verifies one rule. An eligible preview creates a private plan on this computer. The checkout link contains a random-salted plan identifier in its URL fragment. Your repository path, filenames, scan results and file contents stay on your computer. Keep the plan and use the same project and computer when redeeming your grant.
+You can add the previewed rule yourself and rerun `npx caelo .` for free. When checkout is available, Quick Fix costs US$39 for every change in one repair plan for one project. The legacy preview below covers one .gitignore rule. Use `caelo --fix .` to preview a full repair plan. An eligible preview creates a private plan on this computer. The checkout link contains a random-salted plan identifier in its URL fragment. Your repository path, filenames, scan results and file contents stay on your computer. Keep the plan and use the same project and computer when redeeming your grant.
 
-After payment, run `npx caelo --apply-fix .` and paste the grant when prompted. You can also pipe the grant to standard input. Caelo verifies the signature and the previewed inputs, appends the exact rule, checks it with Git and rescans. It preserves the contents of the `.env`. Rotate any credentials that may have been exposed before you added the rule. The free report continues to show the remaining findings and their recommended fixes.
+After payment, run `npx caelo --apply-fix .` and paste the grant when prompted. In a terminal signed in with `caelo login`, Caelo fetches the grant for you from caelo.sh, sending only the plan identifier. You can also pipe the grant to standard input. Caelo verifies the signature and the previewed inputs, appends the exact rule, checks it with Git and rescans. It preserves the contents of the `.env`. Rotate any credentials that may have been exposed before you added the rule. The free report continues to show the remaining findings and their recommended fixes.
 
-## Who makes it, and the paid part
+## Accounts and plans
 
-Caelo is made by Irth Labs and stays free under the MIT license. Irth Labs also sells human help,
-alongside the optional local Quick Fix. On a completed scan with high or critical findings, the CLI and MCP
-report includes an optional intake link. Opening it sends no report, project path, or finding to Irth Labs.
+Scanning never needs an account. You see the full results first, signed in or not, and a scan sends nothing.
 
-- **App Health Check ($490).** A security audit: a person checks findings, runs the checks that need your consent
-  (such as testing whether your live Supabase tables really enforce row-level security), and gives you a
-  fixed quote for the fixes.
-- **Full Cleanup ($24,500).** For a company that needs its AI-built app reviewed and fixed, and its business data cleaned up for AI.
+| Plan | Price | What it includes |
+| --- | --- | --- |
+| Free | Free | Unlimited local scans, full results and fixes, JSON output, the MCP server |
+| Quick Fix | US$39 per plan | Every approved change in one `caelo fix` plan for one repository, applied and checked on your machine. Each additional plan costs US$39. |
+| Caelo Guard | US$249/month | One GitHub repository included. Each additional repository is US$99/month. Includes CI checks, release rules, fix prompts, Slack and HTTPS alerts, and local AI spend comparisons. |
 
-When a scan has critical or high findings, the CLI prints one closing line that mentions the Health
-Check. That line never appears in `--json` output or in the MCP tool's output. Details: <https://caelo.sh>.
+To monitor one application, start with [the Guard setup guide](docs/guard-watch.md).
+Run `caelo guard watch` on a trusted runner and `caelo guard weekly` for the owner report.
+Guard can block new problems by severity and category. Run `caelo guard spend` with two matching
+request-level exports to find missing or duplicate entries and cost differences. An optional budget
+applies to the provider export. See the [Guard guide](https://github.com/arthi-arumugam-git/caelo/blob/master/docs/guard-ci.md)
+for the file format, limits and CI setup.
+
+`npx caelo login` shows a short code in an interactive terminal. Open <https://caelo.sh/account>, sign in and enter it under **Sign in a terminal**. Only approve a request you started when the code matches your own terminal. Never share it in chat.
+The CLI never sees your password. The sign-in lasts 30 days and is kept in your user config folder
+(`%LOCALAPPDATA%\caelo\account` on Windows, `~/.config/caelo/account` elsewhere), readable only by you.
+`npx caelo account` shows your plan and purchases. For Guard, choose **Open Caelo Guard** in the signed-in browser.
+If Guard status is unconfirmed, retry the account check before paying again. Quick Fix purchases are listed separately.
+`npx caelo logout` signs out this terminal. The account page can sign out every terminal at once.
+
+After a scan in an interactive terminal, Caelo may offer sign-in or mention one paid option that fits a finding.
+It never asks in `--json`, `--mcp`, CI or piped output. Run `caelo prompts off`, or set `CAELO_NO_PROMPTS=1`, to
+stop it. If you have a folder called `account`, `login`, `logout`, `connect`, `passport` or `guard`, scan it with `caelo ./account`.
+
+## Who makes it
+
+Caelo is made by Irth Labs, and the scanner stays free under the MIT license. Irth Labs also does human security
+reviews and repairs, quoted on request. When a completed scan has critical or high findings, the CLI and MCP
+report ends with a link to [request an App Health Check](https://www.irthlabs.com/start?service=app-health-check).
+Opening it sends no report, project path or finding. The line never appears in `--json` output.
 
 ## License
 

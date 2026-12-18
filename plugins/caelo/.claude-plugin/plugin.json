@@ -1,6 +1,6 @@
 {
   "name": "caelo",
-  "version": "0.1.6",
+  "version": "0.1.9",
   "description": "Caelo security scanner: a local MCP server plus a /caelo:scan command. Finds exposed API keys, secrets leaked to the browser, and open databases in project code. Reads files only, uploads nothing.",
   "author": {
     "name": "Irth Labs",
@@ -10,14 +10,29 @@
   "repository": "https://github.com/arthi-arumugam-git/caelo",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
-  "keywords": ["security", "scanner", "mcp", "secrets", "api-keys", "supabase", "firebase", "ai-apps"],
+  "keywords": [
+    "security",
+    "scanner",
+    "mcp",
+    "secrets",
+    "api-keys",
+    "supabase",
+    "firebase",
+    "ai-apps"
+  ],
   "network": {
-    "hosts": ["registry.npmjs.org"]
+    "hosts": [
+      "registry.npmjs.org"
+    ]
   },
   "mcpServers": {
     "scanner": {
       "command": "npx",
-      "args": ["-y", "caelo", "--mcp"]
+      "args": [
+        "-y",
+        "caelo",
+        "--mcp"
+      ]
     }
   }
 }

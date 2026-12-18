@@ -1,0 +1,41 @@
+# Install only in a protected automation repository on a trusted, persistent
+# runner. No checkout of arbitrary branches; the operator stages both inputs.
+name: Guard business checks
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: guard-production
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, guard-monitor]
+    timeout-minutes: 20
+    environment: guard-monitor
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check staged release and business evidence
+        env:
+          CAELO_GUARD_TOKEN: ${{ secrets.CAELO_GUARD_TOKEN }}
+          CAELO_ALERT_URL: ${{ secrets.CAELO_ALERT_URL }}
+          CAELO_SLACK_WEBHOOK: ${{ secrets.CAELO_SLACK_WEBHOOK }}
+          GUARDED_REPO: ${{ vars.GUARDED_REPO }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd /srv/guard/current
+          export GITHUB_REPOSITORY="$GUARDED_REPO" CAELO_GUARD_HOME=/srv/guard/private
+          export GITHUB_SHA="$(git rev-parse --verify HEAD)"
+          export CAELO_GUARD_BASE_SHA="$(git -C /srv/guard/base rev-parse --verify HEAD)"
+          code=0
+          /opt/caelo/bin/caelo guard watch --base /srv/guard/base || code=$?
+          /opt/caelo/bin/caelo guard weekly --html > "$CAELO_GUARD_HOME/week.tmp" || code=2
+          if test -s "$CAELO_GUARD_HOME/week.tmp"; then
+            mv "$CAELO_GUARD_HOME/week.tmp" "$CAELO_GUARD_HOME/week.html"
+          fi
+          exit "$code"

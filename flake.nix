@@ -15,7 +15,7 @@
       {
         packages.default = pkgs.buildNpmPackage {
           pname = "caelo";
-          version = "0.1.6";
+          version = "0.1.7";
 
           # Immutable published release source. The lock records its content hash.
           src = pkgs.lib.cleanSourceWith {

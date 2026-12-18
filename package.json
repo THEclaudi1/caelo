@@ -1,6 +1,6 @@
 {
   "name": "caelo",
-  "version": "0.1.6",
+  "version": "0.1.9",
   "mcpName": "io.github.arthi-arumugam-git/caelo",
   "description": "Caelo: free local security scanner for AI-built products. CLI and MCP server by Irth Labs.",
   "type": "module",
@@ -10,6 +10,10 @@
   "files": [
     "bin",
     "lib",
+    "docs/guard-*.md",
+    "docs/guard-*.mjs",
+    "docs/guard-*.yml",
+    "docs/caelo-guard.yml",
     "README.md",
     "LICENSE"
   ],
@@ -17,7 +21,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "roast": "node bin/caelo.js",
     "mcp": "node bin/caelo.js --mcp"
   },

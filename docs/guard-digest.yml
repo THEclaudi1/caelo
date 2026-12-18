@@ -1,0 +1,30 @@
+# Opt in separately. Use the same private runner and state as guard-schedule.yml.
+name: Guard weekly summary
+on:
+  schedule:
+    - cron: '47 9 * * 1'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: guard-production
+  cancel-in-progress: false
+jobs:
+  digest:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, guard-monitor]
+    timeout-minutes: 5
+    environment: guard-monitor
+    steps:
+      - name: Send the seven-day summary to approved destinations
+        shell: bash
+        env:
+          CAELO_GUARD_TOKEN: ${{ secrets.CAELO_GUARD_TOKEN }}
+          CAELO_ALERT_URL: ${{ secrets.CAELO_ALERT_URL }}
+          CAELO_SLACK_WEBHOOK: ${{ secrets.CAELO_SLACK_WEBHOOK }}
+          GUARDED_REPO: ${{ vars.GUARDED_REPO }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd /srv/guard/current
+          export GITHUB_REPOSITORY="$GUARDED_REPO" CAELO_GUARD_HOME=/srv/guard/private
+          /opt/caelo/bin/caelo guard weekly --send

@@ -8,7 +8,7 @@
 2. Open Claude Desktop → **Settings → Extensions**.
 3. Drag `caelo.mcpb` in (or double-click the file) and click **Install**.
 
-Then ask Claude: *"roast this project for security issues"* and point it at a folder. Caelo's `roast_project` tool scans locally, reads files only, uploads nothing, and redacts every secret it reports.
+Ask Claude to *check this project for exposed keys* and point it at a folder. The `roast_project` tool scans locally. Ask for a repair plan with `plan_fixes`, review the proposed changes, then run `verify_fixes` after editing. Ask for a counts-only snapshot with `passport_summary`. This build adds a fifth tool, `guard_policy`, to draft a monitoring policy for review. The tools leave the project unchanged. Use the local CLI to sign a Passport.
 
 ## What's inside
 

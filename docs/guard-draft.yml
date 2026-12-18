@@ -1,0 +1,40 @@
+# Optional, manual, protected-default-branch workflow. No checkout or merge.
+# Review the local Guard draft, push the reviewed branch yourself, then dispatch.
+name: Open reviewed Guard draft
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Reviewed repair branch already pushed under guard/
+        type: string
+        required: true
+      reviewed_commit:
+        description: Full 40-character reviewed commit hash
+        type: string
+        required: true
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  draft:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    environment: guard-publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Open a draft for the reviewed branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ inputs.branch }}
+          REVIEWED_SHA: ${{ inputs.reviewed_commit }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_BRANCH" =~ ^guard/[A-Za-z0-9_-]+$ && "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SOURCE_BRANCH" != "$BASE_BRANCH" ]]
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$SOURCE_BRANCH" --jq .object.sha)
+          [[ "$remote" == "$REVIEWED_SHA" ]]
+          gh pr create --repo "$GITHUB_REPOSITORY" --head "$SOURCE_BRANCH" --base "$BASE_BRANCH" \
+            --draft --title 'Review Caelo repair proposal' \
+            --body "Requested for $REVIEWED_SHA. Check the current diff and test results before merging. Investigate any remaining manual actions."

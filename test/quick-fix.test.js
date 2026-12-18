@@ -43,7 +43,7 @@ test("eligible local preview, exact escaped scoped append, native Git check, com
   assert.ok(eligibleFix(scan, config));
   assert.equal(fs.existsSync(p.dir), false);
   const text = formatReport(scan, { footer: true, quickFix: true });
-  assert.match(text, /\$19 Quick Fix/);
+  assert.match(text, /\$39 Quick Fix/);
   assert.doesNotMatch(JSON.stringify(toJson(scan)), /Quick Fix|checkout/);
   const a = previewFix(p.root, opts);
   const b = previewFix(p.root, opts);
@@ -157,4 +157,45 @@ test("a retry completes only its own recorded short append and leaves the prior 
   assert.equal(applyFix(p.root, grant(plan.claim), opts).remaining, 0);
   assert.equal(fs.readFileSync(p.ignore, "utf8"), "# original\n/.env\n");
   assert.equal(fs.existsSync(journal), false);
+});
+
+test("a paid plan refuses changed source and ignore files before writing", t => {
+  const p = project(t), opts = { config, dir: p.dir };
+  fs.writeFileSync(p.ignore, "# original\n");
+  const plan = previewFix(p.root, opts);
+  const token = grant(plan.claim);
+  const originalEnv = fs.readFileSync(p.env);
+  fs.appendFileSync(p.env, "ANOTHER_VALUE=changed-after-preview\n");
+  assert.throws(() => applyFix(p.root, token, opts), /\.env changed/);
+  assert.equal(fs.readFileSync(p.ignore, "utf8"), "# original\n");
+
+  fs.writeFileSync(p.env, originalEnv);
+  fs.appendFileSync(p.ignore, "# user's subsequent edit\n");
+  assert.throws(() => applyFix(p.root, token, opts), /planned change is stale/);
+  assert.equal(fs.readFileSync(p.ignore, "utf8"), "# original\n# user's subsequent edit\n");
+  assert.deepEqual(fs.readFileSync(p.env), originalEnv);
+});
+
+test("a retry recovers its own partial creation of an initially absent ignore file", t => {
+  const p = project(t), opts = { config, dir: p.dir };
+  const originalEnv = fs.readFileSync(p.env);
+  const plan = previewFix(p.root, opts);
+  fs.writeFileSync(p.ignore, "/.e");
+  const info = fs.statSync(p.ignore, { bigint: true });
+  const journal = path.join(p.dir, plan.claim + ".writing");
+  fs.writeFileSync(journal, String(info.dev) + ":" + String(info.ino), { mode: 0o600 });
+
+  assert.equal(applyFix(p.root, grant(plan.claim), opts).remaining, 0);
+  assert.equal(fs.readFileSync(p.ignore, "utf8"), "/.env\n");
+  assert.equal(fs.existsSync(journal), false);
+  assert.deepEqual(fs.readFileSync(p.env), originalEnv);
+});
+
+test("a retry preserves a partial-looking user edit without its own write journal", t => {
+  const p = project(t), opts = { config, dir: p.dir };
+  const plan = previewFix(p.root, opts);
+  fs.writeFileSync(p.ignore, "/.e");
+
+  assert.throws(() => applyFix(p.root, grant(plan.claim), opts), /planned change is stale/);
+  assert.equal(fs.readFileSync(p.ignore, "utf8"), "/.e");
 });

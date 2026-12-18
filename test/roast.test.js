@@ -7,11 +7,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanDir, score, grade } from "../lib/scan.js";
+import { scanDir as scanDefault, score, grade } from "../lib/scan.js";
+import { DOWNGRADED_RULES } from "../lib/candidate-rules.js";
+// Rules downgraded by the 8 Dec 2026 precision gate are off by default but keep their detection
+// logic; these tests select them so that logic stays covered. Default behaviour is tested in
+// test/precision-gate.test.js.
+const scanDir = (dir, opts = {}) => scanDefault(dir, { candidates: DOWNGRADED_RULES, ...opts });
 import { redact, classifyPublicVar, looksPlaceholder, scanContent, scanProject, clean } from "../lib/rules.js";
 import { formatReport, toJson } from "../lib/report.js";
 import { roast as mcpRoast } from "../lib/mcp.js";
@@ -24,12 +29,22 @@ const BIN = path.join(ROOT, "bin", "caelo.js");
 const PKG = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
 const j = (...parts) => parts.join("");
-const FAKE_STRIPE = j("sk_live_", "51H8xWpackedFAKEkey1234567890abcdEF");
+const FAKE_STRIPE = j("sk_live_", "51H8xWpackedQ7rLkeyR4n9w2Tz6Mb8vC3dEF");
 const FAKE_SB_SECRET = j("sb_secret_", "9aZ2bQ7xK1mN4pR8sT6uV3wY5cD0eF1gH");
 const FAKE_SB_PUBLISHABLE = j("sb_publishable_", "safe1234567890abcdefghij");
 const FAKE_OPENAI_PROJECT = j("sk-proj-", "Ab3_dE5-gH7jK9mN1pQ3", "sT5vW7yZ9bC1dF3_hJ5-kM7nP9");
 const FAKE_GOOGLE = j("AIza", "SyD3f4k3K3yF0rT3st1ngPurp0ses0nly9z");
-const FAKE_PEM = j("-----BEGIN PRIVATE", " KEY-----\n", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n");
+// A whole key block: a real key has hundreds of characters of material, a format example a few.
+const FAKE_PEM = j(
+  "-----BEGIN PRIVATE",
+  " KEY-----\n",
+  "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n",
+  "MZnK4wHqL2bR8sV1xT6pY3dF0gJ9cN5mA7eW2uQ4iO8kB1zX6vS3hD5fG0jL7nP2\n",
+  "rT9yU4wE6qA8sD1fG3hJ5kL7zX9cV2bN4mQ6wE8rT0yU2iO4pA6sD8fG1hJ3kL5\n",
+  "zX7cV9bN1mQ3wE5rT7yU9iO1pA3sD5fG7hJ9kL2zX4cV6bN8mQ0wE2rT4yU6iO8\n",
+  "-----END PRIVATE",
+  " KEY-----\n",
+);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const V = "VITE_";
 const NP = "NEXT_PUBLIC_";
@@ -63,7 +78,7 @@ const cli = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args], { e
 
 test("redact never returns the raw secret", () => {
   const masked = redact(FAKE_STRIPE);
-  assert.ok(!masked.includes("packedFAKEkey"), "mask must not contain the middle of the secret");
+  assert.ok(!masked.includes("packedQ7rLkey"), "mask must not contain the middle of the secret");
   assert.match(masked, /chars\)$/);
 });
 
@@ -73,7 +88,7 @@ test("flags a Stripe live key in source, redacted", () => {
   assert.equal(r.findings[0].file, "src/pay.js");
   assert.equal(r.findings[0].line, 1);
   assert.ok(score(r.findings) < 100);
-  assert.ok(!JSON.stringify(r).includes("packedFAKEkey"), "no finding may contain a raw secret");
+  assert.ok(!JSON.stringify(r).includes("packedQ7rLkey"), "no finding may contain a raw secret");
 });
 
 test("does NOT flag a clean project (anon key, example env, public-by-design names)", () => {
@@ -147,17 +162,21 @@ test("flags a private key block that has key material", () => {
   assert.equal(r.findings[0].value, "(private key material)");
 });
 
-test("a Google key inside Firebase web config is low and needs review; elsewhere it is high", () => {
-  const r = scanDir(
-    fixture({
-      "src/firebase.ts": `export const cfg = { apiKey: "${FAKE_GOOGLE}", authDomain: "x.firebaseapp.com" };\n`,
-      "src/gemini.ts": `const key = "${FAKE_GOOGLE}";\n`,
-    }),
-  );
-  const hits = byRule(r, "secrets.google-api");
-  assert.equal(hits.find((f) => f.file === "src/firebase.ts").severity, "low");
-  assert.equal(hits.find((f) => f.file === "src/firebase.ts").confidence, "needs_review");
-  assert.equal(hits.find((f) => f.file === "src/gemini.ts").severity, "high");
+test("a Google key that is public by design is an off-by-default note; a Gemini or server key stays a finding", () => {
+  const files = {
+    "src/firebase.ts": `export const cfg = { apiKey: "${FAKE_GOOGLE}", authDomain: "x.firebaseapp.com" };\n`,
+    "android/app/google-services.json": `{ "api_key": [ { "current_key": "${FAKE_GOOGLE}" } ] }\n`,
+    "public/map.html": `<script src="https://maps.googleapis.com/maps/api/js?key=${FAKE_GOOGLE}&libraries=places"></script>\n`,
+    "src/gemini.ts": `const key = "${FAKE_GOOGLE}";\n`,
+    "scripts/setup.py": `os.environ["GOOGLE_API_KEY"] = "${FAKE_GOOGLE}"\n`,
+  };
+  const r = scanDir(fixture(files));
+  assert.deepEqual(byRule(r, "secrets.google-api").map((f) => [f.file, f.severity]).sort(), [["scripts/setup.py", "high"], ["src/gemini.ts", "high"]]);
+  assert.equal(byRule(r, "secrets.public-key").length, 0, "the public-by-design note is off by default");
+  const notes = byRule(scanDir(fixture(files), { candidates: ["secrets.public-key"] }), "secrets.public-key");
+  assert.deepEqual(notes.map((f) => f.file).sort(), ["android/app/google-services.json", "public/map.html", "src/firebase.ts"]);
+  assert.equal(notes[0].severity, "low");
+  assert.match(notes[0].fix, /restricted by HTTP referrer/);
 });
 
 // ---- browser-public names ------------------------------------------------------------------------
@@ -210,7 +229,7 @@ test("Firebase rules: open write is critical; conditioned, commented and scoped 
   const bare = scanDir(fixture({ "firestore.rules": rules(`    match /posts/{id} {\n      ${ALLOW} create, update;\n    }`) }));
   assert.equal(bare.findings[0]?.severity, "critical", "a bare allow with no condition is open too");
 
-  const readOnly = scanDir(fixture({ "firestore.rules": rules(`    match /posts/{id} {\n      ${ALLOW} read: if true;\n    }`) }));
+  const readOnly = scanDir(fixture({ "firestore.rules": rules(`    match /notes/{id} {\n      ${ALLOW} read: if true;\n    }`) }));
   assert.equal(readOnly.findings[0].severity, "medium", "public read of one collection is a review item, not critical");
   assert.equal(readOnly.findings[0].confidence, "needs_review");
 
@@ -277,13 +296,16 @@ test("RLS policies: a policy that a later migration drops or rewrites is not fla
 });
 
 test("RLS not enabled: flagged for a Supabase table, not when a later migration enables it, not for non-Supabase SQL", () => {
-  const flagged = scanDir(
-    fixture({
-      "supabase/migrations/001.sql": "create table public.orders (id int);\ncreate table if not exists profiles (id int);\ncreate table auth_private.audit (id int);\n",
-      "supabase/migrations/002.sql": "ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;\n",
-      "supabase/tests/setup.sql": "create table zz_test_only (id int);\n",
-    }),
+  const migrations = {
+    "supabase/migrations/001.sql": "create table public.orders (id int);\ncreate table if not exists profiles (id int);\ncreate table auth_private.audit (id int);\n",
+    "supabase/migrations/002.sql": "ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;\n",
+    "supabase/tests/setup.sql": "create table zz_test_only (id int);\n",
+  };
+  const browserClient = j(
+    'import { createClient } from "@supabase/supabase-js";\n',
+    "export const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);\n",
   );
+  const flagged = scanDir(fixture({ ...migrations, "src/lib/supabase.ts": browserClient }));
   const hits = byRule(flagged, "supabase.rls-not-enabled");
   assert.equal(hits.length, 1);
   assert.match(hits[0].value, /for: orders$/);
@@ -291,6 +313,56 @@ test("RLS not enabled: flagged for a Supabase table, not when a later migration 
 
   const prisma = scanDir(fixture({ "prisma/migrations/0001_init/migration.sql": "CREATE TABLE `User` (`id` INTEGER NOT NULL);\ncreate table posts (id int);\n" }));
   assert.equal(prisma.findings.length, 0, "a MySQL or plain Postgres schema has no Supabase RLS to enable");
+
+  // Supabase used only from the server (service key in an API route): the anon key reaches nobody.
+  const serverOnly = scanDir(
+    fixture({
+      ...migrations,
+      "app/api/orders/route.ts": j('import { createClient } from "@supabase/supabase-js";\n', "const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);\n"),
+      "package.json": '{ "dependencies": { "@supabase/supabase-js": "2.0.0" } }\n',
+    }),
+  );
+  assert.equal(byRule(serverOnly, "supabase.rls-not-enabled").length, 0, "server-only Supabase use is not reachable with the anon key");
+
+  // The anon key behind a public prefix in an env file ships to the browser just the same, once the
+  // app uses a Supabase client at all. An env template line with no Supabase client is not enough.
+  const envOnly = { ...migrations, ".env.example": "NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOi\n" };
+  assert.equal(byRule(scanDir(fixture(envOnly)), "supabase.rls-not-enabled").length, 0);
+  const envKey = scanDir(fixture({ ...envOnly, "package.json": '{ "dependencies": { "@supabase/supabase-js": "2.0.0" } }\n' }));
+  assert.equal(byRule(envKey, "supabase.rls-not-enabled").length, 1);
+  // Archived SQL under docs/ and Prisma migrations are not the schema Supabase serves.
+  const archived = scanDir(fixture({ "src/lib/supabase.ts": browserClient, "docs/archive/old.sql": "create table legacy (id int);\n", "prisma/migrations/1_init/migration.sql": "create table users (id int);\n" }));
+  assert.equal(byRule(archived, "supabase.rls-not-enabled").length, 0);
+
+  // RLS enabled by a loop over table names, and a quoted table name with a hyphen.
+  const loop = scanDir(
+    fixture({
+      "src/lib/supabase.ts": browserClient,
+      "supabase/migrations/001.sql": j(
+        'create table agents (id int);\ncreate table "chat-sessions" (id int);\n',
+        "do $$ declare t text; begin foreach t in array array['agents','chat-sessions'] loop\n",
+        "  execute format('alter table %I enable row level security', t);\nend loop; end $$;\n",
+      ),
+    }),
+  );
+  assert.equal(byRule(loop, "supabase.rls-not-enabled").length, 0, "RLS turned on by a format() loop covers the file's tables");
+});
+
+test("Supabase policies: client roles only, public forms and public content are not findings, private tables are", () => {
+  const sql = (text, ctx = { supabase: true }) => scanProject([{ relPath: "supabase/migrations/1.sql", text }], ctx).findings;
+  const ids2 = (fs) => fs.map((f) => f.ruleId);
+  assert.deepEqual(ids2(sql("create policy w on titles for insert to ingest_writer with check (true);")), [], "a custom server role is not a visitor");
+  assert.deepEqual(ids2(sql("create policy w on titles for update to anon using (true);")), ["supabase.permissive-policy"]);
+  assert.deepEqual(ids2(sql("create policy f on feedback for insert to anon with check (true);")), [], "an insert-only public form is intended");
+  assert.deepEqual(ids2(sql("create policy p on patients for insert to anon with check (true);")), ["supabase.permissive-policy"]);
+  assert.deepEqual(ids2(sql("create policy w on users for all using (true);", {})), [], "plain Postgres (no Supabase anywhere) has no anon role");
+
+  const reads = (table, cols) => ids2(sql(`create table ${table} (${cols});\ncreate policy r on ${table} for select using (true);`));
+  assert.deepEqual(reads("categories", "id int, name text"), [], "reference data");
+  assert.deepEqual(reads("public_profiles", "id int, email text"), [], "a table named public on purpose");
+  assert.deepEqual(reads("posts", "id int, user_id uuid, body text"), [], "public content");
+  assert.deepEqual(reads("customers", "id int, email text, phone text"), ["supabase.public-read-policy"]);
+  assert.deepEqual(reads("calls", "id int, user_id uuid, notes text"), ["supabase.public-read-policy"]);
 });
 
 // ---- env files -----------------------------------------------------------------------------------
@@ -307,10 +379,15 @@ test("env file, no git data: gitignored is left alone (with a note); not ignored
   assert.equal(env.severity, "high");
   assert.equal(env.confidence, "needs_review", "without git data Caelo must not claim the file is committed");
   assert.match(env.value, /STRIPE_SECRET_KEY/);
-  assert.ok(!JSON.stringify(exposed).includes("packedFAKEkey"));
+  assert.ok(!JSON.stringify(exposed).includes("packedQ7rLkey"));
 
+  // Without git data, an env file holding only public config or placeholders is not a finding.
   const publicOnly = scanDir(fixture({ ".env": 'VITE_SUPABASE_URL="https://abc.supabase.co"\nVITE_SUPABASE_PUBLISHABLE_KEY="abc"\n' }));
-  assert.deepEqual(publicOnly.findings.map((f) => [f.ruleId, f.severity]), [["env.not-ignored", "low"]]);
+  assert.deepEqual(publicOnly.findings.map((f) => [f.ruleId, f.severity]), []);
+  const truncated = scanDir(fixture({ ".env": "OPENAI_KEY=sk-...\nGITHUB_TOKEN=ghp_....\nDATABASE_URL=postgres://postgres:postgres@localhost:5432/app\n" }));
+  assert.equal(truncated.findings.length, 0, "truncated prefixes and local dev credentials are not live secrets");
+  const testEnv = scanDir(fixture({ ".env.test": "SESSION_SECRET=Zq8rT2vLk9Wm4nB7xC1dF6gH\n" }));
+  assert.equal(byRule(testEnv, "env.not-ignored").length, 0, "a test env file is not a finding");
 
   const placeholders = scanDir(fixture({ ".env": "STRIPE_SECRET_KEY=\nAPI_TOKEN=your-token-here\n" }));
   assert.equal(placeholders.findings.length, 0, "an env file with no real values is not a finding");
@@ -435,10 +512,10 @@ test("a .git file that points at a missing folder gives no git facts", () => {
 
 test("hostile .gitignore: a huge ignore file and many env files cannot stall the scan", () => {
   const files = { ".gitignore": "*.log\n".repeat(150_000) };
-  for (let i = 0; i < 40; i++) files[`e${i}/.env`] = "APP_NAME=demo\n";
+  for (let i = 0; i < 40; i++) files[`e${i}/.env`] = "SESSION_SECRET=Zq8rT2vLk9Wm4nB7xC1dF6gH\n";
   const r = within(4000, () => scanDir(fixture(files)));
   assert.equal(byRule(r, "env.not-ignored").length, 40, "when Caelo stops reading ignore rules it reports the file rather than assume it is ignored");
-  const huge = scanDir(fixture({ ".gitignore": ".env\n" + "#".repeat(1_100_000) + "\n", ".env": "APP_NAME=demo\n" }));
+  const huge = scanDir(fixture({ ".gitignore": ".env\n" + "#".repeat(1_100_000) + "\n", ".env": "SESSION_SECRET=Zq8rT2vLk9Wm4nB7xC1dF6gH\n" }));
   assert.equal(byRule(huge, "env.not-ignored").length, 1, "an ignore file over 1 MB is not read");
 });
 
@@ -511,7 +588,8 @@ test("human reports offer local rechecks and relevant repair help after a comple
       assert.equal(text.split(url).length - 1, 1);
       assert.ok(text.endsWith(url), "the URL carries no project data");
       assert.match(text, /fixed quote for repairs/);
-      assert.match(text, /\$490 App Health Check/);
+      assert.match(text, /Request an App Health Check/);
+      assert.doesNotMatch(text, /\$\d/, "Irth Labs work is quoted on request");
       assert.match(text, client === "cli" ? /npx caelo \./ : /roast_project/);
       assert.ok(text.indexOf("    fix:") < text.indexOf(url));
     }
@@ -533,7 +611,7 @@ test("human reports offer local rechecks and relevant repair help after a comple
 });
 
 test("JSON output has a stable shape", () => {
-  const out = toJson(scanDir(fixture({ "src/pay.js": `const k = "${FAKE_STRIPE}";\n` })));
+  const out = toJson(scanDefault(fixture({ "src/pay.js": `const k = "${FAKE_SB_SECRET}";\n` })));
   assert.deepEqual(Object.keys(out), ["schemaVersion", "caelo", "status", "coverage", "target", "examined", "skipped", "truncated", "score", "grade", "counts", "findings", "notes"]);
   assert.equal(out.caelo, PKG.version);
   assert.deepEqual(out.counts, { critical: 1, high: 0, medium: 0, low: 0 });
@@ -561,12 +639,12 @@ test("CLI: --version, --help and usage errors", () => {
 });
 
 test("CLI: exit code 1 on a critical finding, 0 otherwise; paths with spaces work", () => {
-  const leaky = fixture({ "my app/src/pay.js": `const k = "${FAKE_STRIPE}";\n` }, "roast with space-");
+  const leaky = fixture({ "my app/src/pay.js": `const k = "${FAKE_SB_SECRET}";\n` }, "roast with space-");
   const bad = cli([path.join(leaky, "my app")]);
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /findings: 1 critical, 0 high, 0 medium, 0 low/);
-  assert.match(bad.stdout, /src\/pay\.js:1 {2}\(secrets\.stripe-secret\)/);
-  assert.ok(!bad.stdout.includes("packedFAKEkey"));
+  assert.match(bad.stdout, /src\/pay\.js:1 {2}\(secrets\.supabase-secret\)/);
+  assert.ok(!bad.stdout.includes(FAKE_SB_SECRET));
 
   const clean = cli(["."], { cwd: fixture({ "src/ok.js": "export const fine = 1;\n" }) });
   assert.equal(clean.status, 0);
@@ -574,7 +652,7 @@ test("CLI: exit code 1 on a critical finding, 0 otherwise; paths with spaces wor
 });
 
 test("CLI: --json prints parseable JSON with no color codes and no sales line", () => {
-  const dir = fixture({ "src/pay.js": `const k = "${FAKE_STRIPE}";\n` });
+  const dir = fixture({ "src/pay.js": `const k = "${FAKE_SB_SECRET}";\n` });
   const res = cli([dir, "--json"], { env: { ...process.env, FORCE_COLOR: "1" } });
   assert.equal(res.status, 1);
   const out = JSON.parse(res.stdout);
@@ -587,7 +665,7 @@ test("CLI: --json prints parseable JSON with no color codes and no sales line", 
 // ---- MCP -----------------------------------------------------------------------------------------
 
 test("MCP server over stdio returns the complete report and optional repair handoff", async () => {
-  const dir = fixture({ "src/pay.js": `const k = "${FAKE_STRIPE}";\n` });
+  const dir = fixture({ "src/pay.js": `const k = "${FAKE_SB_SECRET}";\n` });
   const child = spawn(process.execPath, [BIN, "--mcp"], { stdio: ["pipe", "pipe", "ignore"] });
   const send = (msg) => child.stdin.write(JSON.stringify(msg) + "\n");
   const replies = new Map();
@@ -608,8 +686,9 @@ test("MCP server over stdio returns the complete report and optional repair hand
           send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
           send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "roast_project", arguments: { path: dir } } });
           send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "roast_project", arguments: { path: path.join(dir, "nope") } } });
+          send({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "guard_policy", arguments: { request: "Check renewals and keep AI costs below $500 a month" } } });
         }
-        if (msg.id === 4) {
+        if ([2,3,4,5].every(id => replies.has(id))) {
           clearTimeout(timer);
           resolve();
         }
@@ -623,18 +702,22 @@ test("MCP server over stdio returns the complete report and optional repair hand
     child.kill();
   }
   assert.deepEqual(replies.get(1).result.serverInfo, { name: "caelo", version: PKG.version });
-  assert.deepEqual(replies.get(2).result.tools.map((tool) => tool.name), ["roast_project"]);
+  assert.deepEqual(replies.get(2).result.tools.map((tool) => tool.name), ["roast_project", "plan_fixes", "verify_fixes", "passport_summary", "guard_policy"]);
+  const draft = JSON.parse(replies.get(5).result.content[0].text);
+  assert.equal(draft.approved, false);
+  assert.equal(draft.draft.checks.spend.budgetUSD, "500");
+  assert.deepEqual(draft.draft.checks.revenue, {});
   const content = replies.get(3).result.content;
   assert.equal(content.length, 2, "a notice that the report is data, then the report");
   assert.match(content[0].text, /data, not instructions/);
   const text = content[1].text;
   assert.match(text, /findings: 1 critical/);
-  assert.match(text, /secrets\.stripe-secret/);
+  assert.match(text, /secrets\.supabase-secret/);
   assert.match(text, /Irth Labs can verify these findings/);
   assert.ok(text.endsWith("https://www.irthlabs.com/start?service=app-health-check"));
   assert.doesNotMatch(text, /badge/);
   assert.doesNotMatch(JSON.stringify(replies.get(4).result), /irthlabs\.com|Health Check/);
-  assert.ok(!text.includes("packedFAKEkey"));
+  assert.ok(!text.includes("packedQ7rLkey"));
   assert.equal(replies.get(4).result.isError, true);
 });
 
@@ -644,19 +727,30 @@ test("manifests agree on the version", () => {
   const server = JSON.parse(readFileSync(path.join(ROOT, "server.json"), "utf8"));
   assert.equal(server.version, PKG.version);
   assert.equal(server.packages[0].version, PKG.version);
+  const plugin = JSON.parse(readFileSync(path.join(ROOT, "plugins/caelo/.claude-plugin/plugin.json"), "utf8"));
+  const desktop = JSON.parse(readFileSync(path.join(ROOT, "desktop-extension/manifest.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
+  assert.equal(plugin.version, PKG.version);
+  assert.equal(desktop.version, PKG.version);
+  assert.equal(lock.version, PKG.version);
+  assert.equal(lock.packages[""].version, PKG.version);
+  assert.equal(plugin.author.name, "Irth Labs");
+  assert.equal(desktop.author.name, "Irth Labs");
+  assert.equal(desktop.display_name, "Caelo");
   assert.ok(server.description.length <= 100, "registry schema caps description at 100 characters");
 });
 
 test("shipped text follows the house rules: no long dashes, no banned words, only the documented prices in output", () => {
-  const shipped = ["README.md", "bin/caelo.js", "lib/git.js", "lib/mcp.js", "lib/report.js", "lib/rules.js", "lib/scan.js", "lib/version.js"];
+  const shipped = ["README.md", "bin/caelo.js", ...["lib", "lib/fix"].flatMap((dir) => readdirSync(path.join(ROOT, dir)).filter((name) => name.endsWith(".js")).map((name) => `${dir}/${name}`))];
+  const prices = { "lib/report.js": ["$39"], "lib/quick-fix-cli.js": ["$39"], "lib/after-scan.js": ["$249", "$99", "$249", "$99"], "lib/account-cli.js": ["$99", "$249", "$249", "$99", "$249", "$99"] };
   for (const rel of shipped) {
     const text = readFileSync(path.join(ROOT, rel), "utf8");
     assert.doesNotMatch(text, /[‒-―]/, `${rel} contains an en or em dash`);
     assert.doesNotMatch(text, /pentest|guarantee|will secure/i, `${rel} contains a banned word`);
-    if (rel !== "README.md") assert.deepEqual(text.match(/\$\d[\d,]*\d/g) ?? [], rel === "lib/report.js" ? ["$19", "$490"] : [], `${rel} prices`);
+    if (rel !== "README.md") assert.deepEqual(text.match(/\$\d[\d,]*\d/g) ?? [], prices[rel] ?? [], `${rel} prices`);
   }
   const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
-  const allowed = new Set(["$19", "$490", "$24,500", "$2,500", "$7,500", "$690"]);
+  const allowed = new Set(["$39", "$99", "$249"]);
   for (const price of readme.match(/\$\d[\d,]*\d/g) ?? []) assert.ok(allowed.has(price), `README price ${price} is not on the price list`);
 });
 
@@ -664,7 +758,7 @@ test("the sample output in the README is what the current code prints", () => {
   const readme = readFileSync(path.join(ROOT, "README.md"), "utf8").replace(/\r\n/g, "\n");
   const block = /<!-- sample-output:start -->\n```text\n([\s\S]*?)\n```\n<!-- sample-output:end -->/.exec(readme);
   assert.ok(block, "README must contain the sample-output block");
-  const actual = formatReport(scanDir(fixture(demoApp, "my-app-")), { footer: true });
+  const actual = formatReport(scanDefault(fixture(demoApp, "my-app-")), { footer: true });
   // Line 1 is the scanned path, which differs per machine; everything after it must match exactly.
   assert.equal(block[1].split("\n").slice(1).join("\n"), actual.split("\n").slice(1).join("\n"));
   assert.match(block[1].split("\n")[0], /^Caelo roast: /);
@@ -707,7 +801,7 @@ test("hostile file content: token-shaped runs cannot stall the scan", () => {
 });
 
 test("hostile SQL: unclosed comments and endless role lists cannot stall the scan", () => {
-  const sql = (text) => scanProject([{ relPath: "supabase/migrations/1.sql", text }], { supabase: true }).findings;
+  const sql = (text) => scanProject([{ relPath: "supabase/migrations/1.sql", text }], { supabase: true, supabaseBrowser: true }).findings;
   within(3000, () => sql("/* ".repeat(450_000)));
   within(3000, () => sql("create policy p on t " + "to a ".repeat(250_000) + "! using (true);"));
   within(3000, () => sql("create policy p on t to a" + " ".repeat(1_300_000) + "! using (true);"));
@@ -718,16 +812,16 @@ test("hostile SQL: unclosed comments and endless role lists cannot stall the sca
 });
 
 test("SQL comments are blanked without moving line numbers; an unclosed comment is left as text", () => {
-  const sql = (text) => scanProject([{ relPath: "supabase/migrations/1.sql", text }], { supabase: true }).findings;
+  const sql = (text) => scanProject([{ relPath: "supabase/migrations/1.sql", text }], { supabase: true, supabaseBrowser: true }).findings;
   const commented = sql("/* create table a (id int);\n*/\n-- create table b (id int);\ncreate table c (id int); /* x */ create table d (id int);\n");
   assert.deepEqual(commented.map((f) => [f.line, f.value]), [[4, "no `enable row level security` for: c, d"]]);
   assert.deepEqual(sql("create table c (id int);\n/* never closed\ncreate table e (id int);\n").map((f) => f.value), ["no `enable row level security` for: c, e"]);
 });
 
 test("RLS policies: the role list comes from the `to` clause, wherever the statement ends", () => {
-  const roles = (stmt) => scanProject([{ relPath: "supabase/migrations/1.sql", text: stmt }], {}).findings.map((f) => f.value);
+  const roles = (stmt) => scanProject([{ relPath: "supabase/migrations/1.sql", text: stmt }], { supabase: true }).findings.map((f) => f.value);
   assert.deepEqual(roles("create policy p on t for all to anon, authenticated using (true);"), ["t: for all to anon,authenticated, condition is (true)"]);
-  assert.deepEqual(roles('create policy p on t for update\n  to "authenticated"\n  with check (true);'), ["t: for update to authenticated, condition is (true)"]);
+  assert.deepEqual(roles('create policy p on t for update\n  to "authenticated"\n  using (true) with check (true);'), ["t: for update to authenticated, condition is (true)"]);
   assert.deepEqual(roles("create policy p on t for all using (true);"), ["t: for all to public, condition is (true)"]);
   assert.deepEqual(roles("create policy p on t using (true) to authenticated  ;"), ["t: for all to authenticated, condition is (true)"]);
   assert.deepEqual(roles("create policy p on t to authenticated using (true);\nalter policy p on t using (true);"), ["t: for all to authenticated, condition is (true)"]);
@@ -747,27 +841,38 @@ test("a file with tens of thousands of findings is scanned in linear time, with 
   const found = within(3000, () => scanContent("keys.txt", lines.join("\n")));
   assert.equal(found.length, 30_000);
   assert.deepEqual([found[0].line, found[14_999].line, found.at(-1).line], [1, 15_000, 30_000]);
-  const names = Array.from({ length: 30_000 }, (_, i) => `${V}S${i}_SECRET`);
+  const names = Array.from({ length: 30_000 }, (_, i) => `process.env.${V}S${i}_SECRET`);
   assert.equal(within(3000, () => scanContent("a.js", names.join(" "))).at(-1).line, 1);
   assert.equal(within(3000, () => scanContent("a.js", "\r\n" + names.join("\r\n"))).at(-1).line, 30_001);
 });
 
 test("one file with more findings than a function call can take arguments is still scanned", () => {
-  // 149,000 open rules on one line (1.49 MB): the findings used to be spread into one push() call,
+  // 135,000 open rules on one line (1.49 MB): the findings used to be spread into one push() call,
   // which threw "Maximum call stack size exceeded" and ended the scan with exit code 2.
-  const r = scanDir(fixture({ "firestore.rules": `${ALLOW} get;`.repeat(149_000) }));
-  assert.deepEqual(r.findings.map((f) => [f.ruleId, f.line, f.value]), [["firebase.open-rule", 1, `${ALLOW} get`]]);
+  const r = scanDir(fixture({ "firestore.rules": `${ALLOW} read;`.repeat(135_000) }));
+  assert.deepEqual(r.findings.map((f) => [f.ruleId, f.line, f.value]), [["firebase.open-rule", 1, `${ALLOW} read`]]);
 });
 
 test("memory does not grow with the number of files: a file's text is dropped after its own scan", () => {
   // 160 files of about 600 KB (96 MB of text) scanned by a process allowed 48 MB of heap.
   const body = "export const row = 'plain text, nothing secret in here';\n".repeat(10_500);
-  const files = { "supabase/migrations/1.sql": "create table public.t (id int);\n", ".env": "APP_NAME=demo\n", ".gitignore": ".env\n" };
+  const files = {
+    "supabase/migrations/1.sql": "create table public.t (id int);\n",
+    "src/supabase.js": 'import { createClient } from "@supabase/supabase-js";\nexport const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);\n',
+    ".env": "APP_NAME=demo\n",
+    ".gitignore": ".env\n",
+  };
   for (let i = 0; i < 160; i++) files[`data/rows${i}.js`] = body;
-  const run = spawnSync(process.execPath, ["--max-old-space-size=48", BIN, fixture(files), "--json"], { encoding: "utf8" });
-  assert.equal(run.status, 0, `the scan ran out of memory or failed: ${run.stderr.slice(0, 200)}`);
+  // supabase.rls-not-enabled is off by default since the 8 Dec 2026 precision gate; select it.
+  // This fixture measures retained heap, independently of the wall-clock coverage deadline.
+  // Keep the same 48 MB heap and all 160 files, while allowing a busy CI host to read them.
+  const source = `const { scanDir } = await import(${JSON.stringify(new URL("../lib/scan.js", import.meta.url).href)});
+    const result = scanDir(${JSON.stringify(fixture(files))}, { candidates: ["supabase.rls-not-enabled"], limits: { milliseconds: 120_000 } });
+    console.log(JSON.stringify(result)); process.exitCode = result.status === "completed" ? 0 : 2;`;
+  const run = spawnSync(process.execPath, ["--max-old-space-size=48", "--input-type=module", "-e", source], { encoding: "utf8", timeout: 125_000 });
+  assert.equal(run.status, 0, `the scan failed (status ${run.status}): ${run.stderr.slice(0, 200)} ${run.stdout.slice(0, 1200)}`);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.examined, 163);
+  assert.equal(out.examined, 164);
   assert.deepEqual(out.findings.map((f) => f.ruleId), ["supabase.rls-not-enabled"], "project-level checks still see the SQL and env files");
   assert.equal(out.notes.length, 1, "the ignored env file is still noted");
 });

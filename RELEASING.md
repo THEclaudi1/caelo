@@ -9,7 +9,7 @@ Only the founder publishes. Everything up to `npm publish` can be prepared and c
    `desktop-extension/manifest.json`. Run `npm install --package-lock-only` so the lockfile follows.
 2. `CHANGELOG.md` has an entry for the version, written for users.
 3. `npm test` passes. `node bin/caelo.js .` reports no findings. `npm pack --dry-run` lists only `bin/`,
-   `lib/`, `README.md`, `LICENSE`, `package.json`.
+   `lib/`, the documented `docs/guard-*` guides and helpers, `docs/caelo-guard.yml`, `README.md`, `LICENSE`, `package.json`.
 4. The desktop extension is repacked with this version (`D:\startup\caelo\README.md` has the steps) and
    `desktop-extension/caelo.mcpb` is committed.
 

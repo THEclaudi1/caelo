@@ -3,7 +3,7 @@
   "name": "io.github.arthi-arumugam-git/caelo",
   "title": "Caelo",
   "description": "Caelo: free local security scanner for AI-built products. CLI and MCP server by Irth Labs.",
-  "version": "0.1.6",
+  "version": "0.1.9",
   "websiteUrl": "https://caelo.sh",
   "repository": {
     "url": "https://github.com/arthi-arumugam-git/caelo",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "caelo",
-      "version": "0.1.6",
+      "version": "0.1.9",
       "transport": {
         "type": "stdio"
       },

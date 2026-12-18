@@ -3,7 +3,7 @@
 const j = (...parts) => parts.join("");
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const serviceRole = j(b64({ alg: "HS256", typ: "JWT" }), ".", b64({ role: "service_role", ref: "xyzcompany" }), ".", "c2lnbmF0dXJlX3BsYWNlaG9sZGVy");
-const stripe = j("sk_live_", "51H8xWpackedFAKEkey1234567890abcdEF");
+const stripe = j("sk_live_", "51H8xWpackedQ7rLkeyR4n9w2Tz6Mb8vC3dEF");
 const V = "VITE_";
 
 /** Map of relative path -> file content. */

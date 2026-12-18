@@ -2,10 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
   "manifest_version": "0.4",
   "name": "caelo",
-  "display_name": "Caelo Security Scanner",
-  "version": "0.1.6",
-  "description": "Free, local developer security scan for AI-built products. Finds exposed API keys, secrets leaked to the browser, and open databases. Reads files only, uploads nothing, redacts every secret it reports.",
-  "long_description": "Caelo is a free, local developer security scanner for AI-built products. It flags common security leaks in project files: exposed API keys and secrets in source, Supabase service-role keys, secrets shipped to the browser behind a public prefix, open Firebase rules, permissive or missing Supabase row-level security, and committed .env files. It runs entirely on your machine, reads your files as data, never executes your code, and redacts every secret value it finds. Nothing is uploaded. A product of Irth Labs.",
+  "display_name": "Caelo",
+  "version": "0.1.9",
+  "description": "Free local project checks for exposed keys, missing access controls and AI costs. Preview repairs and check your changes without uploading your files.",
+  "long_description": "Caelo checks project files for exposed keys, tracked environment files, missing Supabase row-level security and potential AI costs such as requests without rate limits. It reads files locally, never executes project code and masks detected secrets in reports. Ask for a repair plan, review the changes yourself, then rescan to see what remains. Ask for a proposed Caelo Guard monitoring policy in plain English. The five desktop tools leave your project unchanged. Made by Irth Labs.",
   "author": {
     "name": "Irth Labs",
     "url": "https://www.irthlabs.com"
@@ -18,23 +18,54 @@
   },
   "license": "MIT",
   "icon": "icon.png",
-  "keywords": ["security", "scanner", "mcp", "secrets", "api-keys", "supabase", "firebase", "ai-apps"],
+  "keywords": [
+    "security",
+    "scanner",
+    "mcp",
+    "secrets",
+    "api-keys",
+    "supabase",
+    "ai-apps"
+  ],
   "server": {
     "type": "node",
     "entry_point": "node_modules/caelo/bin/caelo.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/node_modules/caelo/bin/caelo.js", "--mcp"]
+      "args": [
+        "${__dirname}/node_modules/caelo/bin/caelo.js",
+        "--mcp"
+      ]
     }
   },
   "tools": [
     {
       "name": "roast_project",
-      "description": "Scan a project folder for exposed secrets and open databases, and return a graded report."
+      "description": "Check a local project for exposed keys, missing access controls and AI spending risks. Returns a grade and repair guidance."
+    },
+    {
+      "name": "plan_fixes",
+      "description": "Draft repairs for the findings in a project folder, as numbered changes with masked diffs. Changes nothing in the project."
+    },
+    {
+      "name": "verify_fixes",
+      "description": "Rescan a project after repairs and report what is no longer detected, what remains, what is in doubt and what is new. Changes nothing in the project."
+    },
+    {
+      "name": "passport_summary",
+      "description": "Summarize project coverage and finding counts without file paths, signing or private history."
+    },
+    {
+      "name": "guard_policy",
+      "description": "Draft a monitoring policy from a plain English request for review. No checks are activated."
     }
   ],
   "compatibility": {
-    "platforms": ["darwin", "win32", "linux"],
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
     "runtimes": {
       "node": ">=18"
     }

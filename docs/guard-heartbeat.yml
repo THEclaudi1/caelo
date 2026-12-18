@@ -1,0 +1,25 @@
+# Separate trusted runner. Mount only the signed receipt, never the signing key.
+name: Guard independent heartbeat
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  heartbeat:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, guard-observer]
+    timeout-minutes: 3
+    environment: guard-observer
+    steps:
+      - name: Report an overdue or untrusted receipt
+        shell: bash
+        env:
+          GUARDED_REPO: ${{ vars.GUARDED_REPO }}
+          SIGNER_PIN: ${{ vars.GUARD_SIGNER_PIN }}
+          CAELO_ALERT_URL: ${{ secrets.CAELO_ALERT_URL }}
+          CAELO_SLACK_WEBHOOK: ${{ secrets.CAELO_SLACK_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          export GITHUB_REPOSITORY="$GUARDED_REPO"
+          /opt/caelo/bin/caelo guard heartbeat /srv/guard-receipts/latest.json "$SIGNER_PIN"

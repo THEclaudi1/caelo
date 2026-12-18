@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
-  <rect width="400" height="400" rx="88" fill="#111111"/>
-  <g transform="translate(80,80) scale(10)" fill="none" stroke="#c8e630" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#ffffff" stroke="none"/><g transform="translate(12 12) scale(1.18) translate(-12 -12)">
+  <g transform="translate(1.2 -.195) scale(.9)" fill="none" stroke="#081A48" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M5 7.5 12 12 19 7.5"/>
-    <path d="M7.3 12.6 12 15.4 16.7 12.6" opacity="0.55"/>
-    <circle cx="12" cy="19" r="1.7" fill="#c8e630" stroke="none"/>
+    <path d="M7.3 12.6 12 15.4 16.7 12.6"/>
+    <circle cx="12" cy="19" r="1.7" fill="#081A48" stroke="none"/>
   </g>
-</svg>
+</g></svg>

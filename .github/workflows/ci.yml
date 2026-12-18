@@ -52,12 +52,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Dependency advisories
         run: npm audit --audit-level=moderate
-      - name: The tarball ships only bin, lib, README, LICENSE and package.json
+      - name: The tarball ships only runtime, Guard guides, README, LICENSE and package.json
         run: |
           npm pack --dry-run --json > pack.json
           node -e "
             const files = JSON.parse(require('fs').readFileSync('pack.json', 'utf8'))[0].files.map((f) => f.path);
-            const bad = files.filter((p) => !/^(bin\/|lib\/|README\.md$|LICENSE$|package\.json$)/.test(p));
+            const bad = files.filter((p) => !/^(bin\/|lib\/|docs\/guard-[^/]+\.(?:md|mjs|yml)$|docs\/caelo-guard\.yml$|README\.md$|LICENSE$|package\.json$)/.test(p));
             if (bad.length) { console.error('unexpected files in the package:', bad); process.exit(1); }
             console.log(files.length + ' files, all expected');
           "
@@ -72,6 +72,8 @@ jobs:
             const others = {
               'server.json': read('server.json').version,
               'server.json packages[0]': read('server.json').packages[0].version,
+              'package-lock.json': read('package-lock.json').version,
+              'package-lock.json packages[root]': read('package-lock.json').packages[''].version,
               'plugins/caelo/.claude-plugin/plugin.json': read('plugins/caelo/.claude-plugin/plugin.json').version,
               'desktop-extension/manifest.json': read('desktop-extension/manifest.json').version,
             };
