@@ -14,6 +14,13 @@ import { TOOL_NAMES, checkFixes, planFixes, roast } from "../lib/mcp.js";
 import { formatReport } from "../lib/report.js";
 
 process.env.GIT_CEILING_DIRECTORIES = os.tmpdir();
+const CI_MARKERS = ["CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "TF_BUILD", "BUILD_NUMBER", "TEAMCITY_VERSION", "PRE_COMMIT"];
+function cliEnvironment(state, overrides = {}) {
+  const env = { ...process.env, LOCALAPPDATA: state, XDG_STATE_HOME: state, XDG_CONFIG_HOME: state };
+  // The parent may be a CI runner while this subprocess represents a person's terminal.
+  for (const name of CI_MARKERS) delete env[name];
+  return { ...env, ...overrides };
+}
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const KEY = ["sk_live_", "51H8xWpackedQ7rLkeyR4n9w2Tz6Mb8vC3dEF"].join("");
 const PASSWORD = "unitLocalValue3498zQ";
@@ -59,7 +66,7 @@ function setup(t, { enabled = false } = {}) {
   fs.writeFileSync(path.join(repo, "src", "pay.js"), SOURCE);
   const outputs = [];
   const cli = (args, { input = "", env = {} } = {}) => {
-    const r = spawnSync(process.execPath, [path.join(app, "bin", "caelo.js"), ...args], { cwd: repo, input, encoding: "utf8", windowsHide: true, env: { ...process.env, LOCALAPPDATA: state, XDG_STATE_HOME: state, ...env } });
+    const r = spawnSync(process.execPath, [path.join(app, "bin", "caelo.js"), ...args], { cwd: repo, input, encoding: "utf8", windowsHide: true, env: cliEnvironment(state, env) });
     outputs.push(r.stdout, r.stderr);
     return r;
   };
@@ -169,7 +176,7 @@ test(`interactive ${command.join(" ")} approval and the hidden grant prompt read
   const tty = path.join(p.base, "tty.cjs");
   fs.writeFileSync(tty, "process.stdin.isTTY = process.stdout.isTTY = process.stderr.isTTY = true; process.stdin.setRawMode = () => process.stdin;\n");
   const child = spawn(process.execPath, ["--require", tty, path.join(p.app, "bin", "caelo.js"), ...command], {
-    cwd: p.repo, windowsHide: true, env: { ...process.env, LOCALAPPDATA: p.state, XDG_STATE_HOME: p.state, XDG_CONFIG_HOME: p.state },
+    cwd: p.repo, windowsHide: true, env: cliEnvironment(p.state),
   });
   t.after(() => { if (child.exitCode === null) child.kill(); });
   let out = "", err = "", step = 0;
@@ -225,7 +232,7 @@ test("CI and JSON never ask for approval or grants, while explicit scripted gran
   fs.writeFileSync(path.join(store, "session.json"), JSON.stringify({ token: accountToken, username: "alice", expiresAt: Math.floor(Date.now() / 1000) + 86400 }), { mode: 0o600 });
   // A signed-in script must use its supplied grant without trying to recover one over the network.
   fs.writeFileSync(path.join(p.app, "lib", "account-api.js"), 'export async function callApi() { throw new Error("unexpected account request"); }\n');
-  for (const [args, mode] of [[["fix"], { CI: "true" }], [["fix", "--json"], {}]]) {
+  for (const [args, mode] of [...CI_MARKERS.map((name) => [["fix"], { [name]: "true" }]), [["fix", "--json"], {}]]) {
     const r = p.cli(args, { input: `apply\n${token}\n`, env: { ...env, ...mode } });
     assert.equal(r.status, 1, r.stderr);
     assert.doesNotMatch(r.stderr, /Type apply|Paste the grant|Already purchased/);
@@ -233,7 +240,7 @@ test("CI and JSON never ask for approval or grants, while explicit scripted gran
     assert.equal(p.read("src/pay.js"), SOURCE);
     assert.equal(fs.existsSync(path.join(p.repo, ".gitignore")), false);
   }
-  for (const [flags, mode] of [[["--json"], {}], [[], { CI: "true" }]]) {
+  for (const [flags, mode] of [[["--json"], {}], ...CI_MARKERS.map((name) => [[], { [name]: "true" }])]) {
     const refused = p.cli(["fix", "--apply", "--all", plan.id, ...flags], { input: token + "\n", env: { ...env, ...mode } });
     assert.equal(refused.status, 2);
     assert.match(refused.stderr, /pipe a grant/i);
@@ -436,7 +443,7 @@ test("a signed-in terminal fetches its grant, sends digests only, and falls back
   const secretsSeen = [];
   const run = (args, { terminal = true, input = "", bare = false } = {}) => new Promise((done) => {
     const child = spawn(process.execPath, [...(terminal ? ["--require", tty] : []), path.join(p.app, "bin", "caelo.js"), ...(bare ? ["fix"] : ["--fix", "."]), ...args],
-      { cwd: p.repo, windowsHide: true, env: { ...process.env, LOCALAPPDATA: p.state, XDG_STATE_HOME: p.state, XDG_CONFIG_HOME: p.state } });
+      { cwd: p.repo, windowsHide: true, env: cliEnvironment(p.state) });
     let out = "", err = "";
     child.stdout.on("data", (c) => { out += c; });
     child.stderr.on("data", (c) => { err += c; });

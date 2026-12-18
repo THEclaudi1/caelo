@@ -83,7 +83,9 @@ test("login waits for approval, stores the token privately, then account and log
     assert.equal(fs.statSync(s.sessionFile).mode & 0o777, 0o600);
     assert.equal(fs.statSync(s.store).mode & 0o777, 0o700);
   } else {
-    const acl = execFileSync("powershell.exe", ["-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:F).Access | % { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }; 'me ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value"], { env: { ...process.env, F: s.sessionFile }, encoding: "utf8" }).trim().split(/\r?\n/);
+    const shell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const command = "$ErrorActionPreference='Stop'; [IO.File]::GetAccessControl($env:F).GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | % { $_.IdentityReference.Value }; 'me ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value";
+    const acl = execFileSync(shell, ["-NoProfile", "-Command", command], { env: { ...process.env, F: s.sessionFile }, encoding: "utf8" }).trim().split(/\r?\n/);
     const me = acl.pop().slice(3);
     assert.ok(acl.length && acl.every((sid) => sid === me), acl.join());
   }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync, chmodSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { checkBackups, checkDependencies, checkMigrations } from '../lib/guard/integrity.js';
@@ -12,7 +12,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const envelope = value => ({ generatedAt: new Date(now).toISOString(), complete: true, ...value });
 const ctx = data => ({ now, read: async () => data });
 function fixture(t) {
-  const root = mkdtempSync(path.join(tmpdir(), 'guard-integrity-test-'));
+  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'guard-integrity-test-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }

@@ -857,7 +857,7 @@ test("the list of files a fixer sees uses the scanner's own exclusions", () => {
 
 test("a plan recorded when Caelo still moved keys into env files is refused, never replayed", (t) => {
   const key = ["sk", "-proj-", "Qz7Lm2Vx9Rk4Tb6Wn8Yc3Hd5Jf1Gs0PaUeIoKvMrXtBw", "Zq"].join("");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "caelo-oldplan-"));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "caelo-oldplan-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const code = `const k = "${key}";\n`;
   fs.writeFileSync(path.join(dir, "server.js"), code);

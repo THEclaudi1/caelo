@@ -13,7 +13,7 @@ const scan = { examined: 6, skipped: 2, status: "completed", findings: [{severit
 const entry = () => snapshot(scan, {at,release:"v1"});
 const signed = (entries = [entry()]) => signPassport({project:"Shop",entries}, generateKeyPairSync("ed25519").privateKey);
 function fixture(t) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "caelo-passport-"));
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "caelo-passport-")));
   t.after(() => fs.rmSync(tmp,{recursive:true,force:true}));
   const root = path.join(tmp,"project");
   fs.mkdirSync(root);
