@@ -1,0 +1,43 @@
+name: Publish verified Caelo MCP entry
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  registry:
+    if: github.repository == 'arthi-arumugam-git/caelo' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout: server.json
+          sparse-checkout-cone-mode: false
+      - name: Check the reviewed manifest and exact public npm archive
+        run: |
+          set -euo pipefail
+          echo '367c2f501824388d9673ad42ba53f0bc5390cdaf94535ac7e11bc30c84bc4ad9  server.json' | sha256sum -c -
+          curl -fsS https://registry.npmjs.org/caelo/-/caelo-0.1.9.tgz -o package.tgz
+          echo 'b3fe5b6d7bc3df770e6e9453c21dceef780f760ab719fb192c64d40becc77bed  package.tgz' | sha256sum -c -
+          tar -xOzf package.tgz package/package.json | jq -e '.name == "caelo" and .version == "0.1.9" and .mcpName == "io.github.arthi-arumugam-git/caelo"'
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+      - name: Verify the official publisher and publish only the manifest
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base=https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21
+          curl -fsSL "$base/$archive" -o "$archive"
+          curl -fsSL "$base/$archive.sigstore.json" -o "$archive.sigstore.json"
+          echo "ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59  $archive" | sha256sum -c -
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity 'https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.21' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
