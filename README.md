@@ -24,6 +24,12 @@ Free local security CLI and MCP server. Fixed patterns inspect your project file
 
 The first run of `npx` may download the package. Once installed, Caelo reads files as data without running your app, calling an AI model or uploading source. Matched keys are redacted in reports.
 
+## Caelo Pocket
+
+[Review existing security evidence](./docs/pocket-review.md) for a specific commit. Pocket separates failed controls from missing records, summarizes supported reports locally and produces a printable HTML review. It does not run a live assessment.
+
+From this source checkout, build a standalone folder with `node scripts/build-pocket-preview.mjs ./pocket-dist`. Run `node ./pocket-dist/check-install.mjs` to verify the files and test the reviewer. The optional Claude Code command `/caelo:pocket` interprets a sanitized summary. Only share information that your model provider is allowed to receive.
+
 ## What the output looks like
 
 This is the real output for a small, deliberately leaky demo app (the fixture is in
