@@ -1,0 +1,32 @@
+# Pocket evidence coverage and references
+
+Caelo Pocket reviews supplied evidence offline. It does not install skills, collect telemetry, contact targets, execute tests, authenticate artifacts or certify security. The references below help a human judge existing records. None of these repositories or products is bundled or automatically integrated. Availability and stated scope were checked on primary pages on 2026-12-23. Repository claims are not independent verification of quality or safety.
+
+## Coverage matrix
+
+| Area | Pocket review fields | Suitable existing evidence and process references | Limit |
+| --- | --- | --- | --- |
+| GitHub safeguards | `github`, `governance`. readiness `ci_governance` | Repository and protection exports, workflow permissions, action pinning and access reviews. [GitHub Actions security](https://docs.github.com/en/actions/reference/security/secure-use) | Classic branch protection exports do not establish ruleset coverage, bypass policy or effective ownership. |
+| Application controls | `application.ownerRead`, `tenantIsolation`, `anonymousDenied`, `adminOnly` | Revision-matched regression counts and a human control mapping to [OWASP ASVS](https://asvs.owasp.org/). [STRIDE](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats) as a threat-model review reference | Four control summaries do not cover ASVS or complete a threat model. |
+| Source, secrets and configuration | `reports`. readiness `source_review`, `cis_hardening` | Existing recognized SARIF reports, source review records and documented [CIS Controls](https://www.cisecurity.org/controls) mappings | Accepted producers and formats are bounded by [Pocket review](pocket-review.md) and [import documentation](pocket-import.md). A checklist is not a report parser or CIS compliance assessment. |
+| Monitoring and detection governance | Readiness `wazuh_monitoring`, `sigma_governance`, `yara_governance`, `osquery_monitoring` | Owner-reviewed [Wazuh](https://documentation.wazuh.com/current/) monitoring records, [Sigma](https://sigmahq.io/) rule review records, [YARA](https://virustotal.github.io/yara/) rule governance and [osquery](https://osquery.io/) fleet coverage records | Attestations only. Pocket does not ingest these native telemetry or rule formats, measure detection effectiveness or establish absence of compromise. |
+| Incident readiness | Readiness `velociraptor_readiness`, `incident_response` | Existing [Velociraptor](https://docs.velociraptor.app/) readiness records, response ownership and recovery exercise records. [NIST CSF](https://www.nist.gov/cyberframework) and [NIST SP 800-61 Rev. 3](https://csrc.nist.gov/pubs/sp/800/61/r3/final) | No endpoint collection, containment or recovery execution. An attestation does not prove an incident is resolved. |
+| Defensive coverage language | Human review context, no dedicated framework parser | [MITRE ATT&CK](https://attack.mitre.org/) for describing documented detection coverage and [MITRE D3FEND](https://d3fend.mitre.org/) for countermeasure terminology | Framework labels do not prove control implementation or effectiveness. |
+| AI readiness | `agent.toolApproval`, `retrievalIsolation`, `secretRedaction`. readiness `ai_approval`, `ai_isolation`, `promptfoo_evidence`, `garak_evidence` | Existing approval and isolation records, regression counts, and owner-reviewed [Promptfoo](https://www.promptfoo.dev/docs/) or [Garak](https://github.com/NVIDIA/garak) reports | Readiness fields are attestations only, with no native Promptfoo or Garak report parser, model execution or active evaluation. |
+
+Readiness IDs describe the separate attestation module, not additional native formats accepted by the initial evidence packet. Keep the original records private, preserve their scope, revision, date and owner, and record missing proof as unknown. A pass means only that supplied evidence meets the applicable review rules.
+
+## Further reading for human reviewers
+
+The mappings below describe reference relevance only. No skill was downloaded, installed, executed or audited.
+
+| Primary repository | Stated relevant scope | Pocket relationship |
+| --- | --- | --- |
+| [GoldenWing-360/claude-security-skills](https://github.com/GoldenWing-360/claude-security-skills) | Defensive hardening, agent guardrails, MCP security and incident response | Human reference for `agent`, `cis_hardening`, `incident_response`. No automatic coverage credit. |
+| [saizul/security-audit-skills](https://github.com/saizul/security-audit-skills) | Defensive application review, secrets, dependencies, STRIDE and incident response | Context for `application`, `reports`, `source_review`, `incident_response`. Findings still need original evidence. |
+| [D4rkDr4gon/security-agent-skills](https://github.com/D4rkDr4gon/security-agent-skills) | DFIR, hardening, container and secrets security, web/API security and Wazuh | Context for `wazuh_monitoring`, `cis_hardening`, `incident_response`. No monitoring connection. |
+| [agamm/claude-code-owasp](https://github.com/agamm/claude-code-owasp) | OWASP application and agent security guidance including ASVS | Context for `application` and `agent`. No ASVS certification or full standard mapping. |
+| [PolGs/claude-blue-team-skills](https://github.com/PolGs/claude-blue-team-skills) | SOC analysis and malware-analysis guidance | Reference for reviewing existing alert triage and `incident_response` records. Its external services and execution workflows are outside Pocket. |
+| [fatehMohamed14/anthropic-cybersecurity-skills-defensive](https://github.com/fatehMohamed14/anthropic-cybersecurity-skills-defensive) | Community fork describing a curated defensive scope | Potential process reference for monitoring and incident attestations. Its curation and production-safety claims have not been independently verified. |
+| [anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) | AI-assisted security review of code changes through a GitHub Action | Existing review records can inform `source_review` and `ci_governance`. Not a substitute for a recognized SARIF producer or an offline Pocket integration. |
+| [mukul975/anthropic-cybersecurity-skills](https://github.com/mukul975/anthropic-cybersecurity-skills) | Community library with framework mappings and mixed defensive and dual-use scope | Only defensive process references relate to this matrix. The repository is not adopted wholesale and no skill-level safety review was performed. |
