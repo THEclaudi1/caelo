@@ -1,0 +1,19 @@
+name: False positive
+description: Which rule fired, why is this case safe, and what minimal synthetic example reproduces it?
+body:
+  - type: markdown
+    attributes:
+      value: "Use synthetic examples only. Remove real credentials, customer data and private code."
+  - type: input
+    id: version
+    attributes:
+      label: Caelo version, Node version and operating system
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and synthetic reproduction
+      description: Which rule fired, why is this case safe, and what minimal synthetic example reproduces it?
+    validations:
+      required: true

@@ -1,23 +1,28 @@
+[English](./README.md) | [简体中文](./README_ZH.md) | [日本語](./README_JA.md) | [한국어](./README_KO.md) | [Español](./README_ES.md)
+
 # Caelo
 
-[![npm version](https://img.shields.io/npm/v/caelo)](https://www.npmjs.com/package/caelo)
-[![license](https://img.shields.io/npm/l/caelo)](LICENSE)
-[![node](https://img.shields.io/node/v/caelo)](https://nodejs.org)
+**Catch leaked credentials, risky database rules, and unguarded AI routes before you ship.**
 
-**See straight to the bottom of your code.**
-
-Caelo by [Irth Labs](https://www.irthlabs.com/) is a free local developer security scanner for AI-built products, with a CLI and MCP server. It checks project files for exposed keys, permissive access rules and configuration issues. It is MIT-licensed and prints a plain-English fix for each finding.
-
-Irth Labs finds and fixes security flaws in AI-built products and cleans up business data for AI. Those are separate human services. Caelo reads project files; it does not clean or change business data.
+## Quickstart
 
 ```bash
 npx caelo .
 ```
 
-The scan runs entirely on your machine. It reads your files as data, never executes your code, makes no
-network calls, needs no account, and uses no AI model: every check is a fixed pattern, so the same folder always gives
-the same report. Secret values are redacted before they are printed (you see `[redacted] (43 chars)`,
-never the key).
+Run this from your project folder. The dot tells Caelo to scan the current directory. To check a different folder, run `npx caelo ./my-app`.
+
+Free local security CLI and MCP server. Fixed patterns inspect your project files without uploading source code. Node.js 18 or later. MIT licensed.
+
+![Caelo scanning a synthetic demo project](./docs/assets/caelo-demo.gif)
+
+[Quickstart](#quickstart) | [Checks and measured limitations](#what-it-checks) | [Contribute](./CONTRIBUTING.md) | [Star on GitHub](https://github.com/irthlabs/caelo)
+
+[![npm version](https://img.shields.io/npm/v/caelo)](https://www.npmjs.com/package/caelo)
+[![license](https://img.shields.io/npm/l/caelo)](LICENSE)
+[![node](https://img.shields.io/node/v/caelo)](https://nodejs.org)
+
+The first run of `npx` may download the package. Once installed, Caelo reads files as data without running your app, calling an AI model or uploading source. Matched keys are redacted in reports.
 
 ## What the output looks like
 
@@ -127,7 +132,8 @@ Caelo is a pattern scanner, and it is honest about that:
 ## Options and exit codes
 
 ```bash
-npx caelo <path>            # scan a folder and print the report
+npx caelo .                 # scan the current folder
+npx caelo ./my-app          # scan a specific folder
 npx caelo <path> --json     # the same result as JSON
 npx caelo --fix <path>      # preview repairs as diffs; changes nothing
 npx caelo login             # optional: sign in through caelo.sh
@@ -153,22 +159,11 @@ when one browser-exposed variable name is used in several files.
 Caelo runs fine with a one-off `npx caelo .`, but you can also install it for good:
 
 ```bash
-# Homebrew (macOS / Linux)
-brew install arthi-arumugam-git/tap/caelo
-
 # Nix (locked release source and dependencies)
-nix run github:arthi-arumugam-git/caelo -- .
-
-# Scoop (Windows)
-scoop bucket add caelo https://github.com/arthi-arumugam-git/scoop-caelo
-scoop install caelo
+nix run github:irthlabs/caelo -- .
 
 # mise (no plugin needed)
 mise use -g npm:caelo
-
-# asdf
-asdf plugin add caelo https://github.com/arthi-arumugam-git/asdf-caelo
-asdf install caelo latest
 
 # npm, global
 npm install -g caelo
@@ -189,7 +184,7 @@ caelo passport export ./app --full-history --out ./history.json
 
 Share the fingerprint separately with the recipient. The signature can detect changes to a record. The sender supplies project labels and evidence. A signature cannot establish their identity, certify the software or prove a secret was revoked. The signed history includes aggregate counts and any attached measurements. Private decisions, paths, rule details, source and signing keys stay out of the file. The default export shares one observation. Only add `--full-history` to share the saved timeline, including its attached measurements.
 
-Use `caelo passport --help` for local review, monthly summaries, evidence imports and optional comparisons. See [the Passport guide](https://github.com/arthi-arumugam-git/caelo/blob/master/docs/passport.md) for privacy, recovery and limits. Free local records require no subscription.
+Use `caelo passport --help` for local review, monthly summaries, evidence imports and optional comparisons. See [the Passport guide](https://github.com/irthlabs/caelo/blob/master/docs/passport.md) for privacy, recovery and limits. Free local records require no subscription.
 
 ## Use it inside your editor (MCP)
 
@@ -220,7 +215,7 @@ claude mcp add --transport stdio --scope user caelo -- npx -y caelo --mcp
 **Claude Code plugin** (bundles the scanner, a `/caelo:scan` command, and the skill in one install):
 
 ```bash
-claude plugin marketplace add arthi-arumugam-git/caelo
+claude plugin marketplace add irthlabs/caelo
 claude plugin install caelo@caelo
 ```
 
@@ -263,8 +258,9 @@ Prefer plain English over config? There's a Claude Code skill in [`claude-code-s
 Fail a pull request when Caelo finds something critical:
 
 ```yaml
-# .github/workflows/security.yml
-- uses: arthi-arumugam-git/caelo-action@v1
+- uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+  with: { persist-credentials: false }
+- run: npx --yes caelo@0.1.10 .
 ```
 
 ## Use it as a pre-commit hook
@@ -273,7 +269,7 @@ Add to `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
-  - repo: https://github.com/arthi-arumugam-git/caelo
+  - repo: https://github.com/irthlabs/caelo
     rev: v0.1.6
     hooks:
       - id: caelo
@@ -401,7 +397,7 @@ To monitor one application, start with [the Guard setup guide](docs/guard-watch.
 Run `caelo guard watch` on a trusted runner and `caelo guard weekly` for the owner report.
 Guard can block new problems by severity and category. Run `caelo guard spend` with two matching
 request-level exports to find missing or duplicate entries and cost differences. An optional budget
-applies to the provider export. See the [Guard guide](https://github.com/arthi-arumugam-git/caelo/blob/master/docs/guard-ci.md)
+applies to the provider export. See the [Guard guide](https://github.com/irthlabs/caelo/blob/master/docs/guard-ci.md)
 for the file format, limits and CI setup.
 
 `npx caelo login` shows a short code in an interactive terminal. Open <https://caelo.sh/account>, sign in and enter it under **Sign in a terminal**. Only approve a request you started when the code matches your own terminal. Never share it in chat.
@@ -417,16 +413,33 @@ stop it. If you have a folder called `account`, `login`, `logout`, `connect`, `p
 
 ## Who makes it
 
-Caelo is made by Irth Labs, and the scanner stays free under the MIT license. Irth Labs also does human security
-reviews and repairs, quoted on request. When a completed scan has critical or high findings, the CLI and MCP
+Caelo is an MIT-licensed project from [Irth Labs](https://www.irthlabs.com), a cybersecurity research and engineering company.
+
+**A vulnerability should only have to be discovered once.**
+
+Irth Labs also offers security reviews and repairs. When a completed scan has critical or high findings, the CLI and MCP
 report ends with a link to [request an App Health Check](https://www.irthlabs.com/start?service=app-health-check).
 Opening it sends no report, project path or finding. The line never appears in `--json` output.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
 
 Git awareness is limited to repository discovery within the selected scan folder. A root .git file can select linked-worktree metadata outside that folder. Only Git metadata and ignore files are read for this purpose. Caelo never executes Git. Selecting a subfolder does not read a parent repository's index.
 
 Incomplete scans preserve findings and return explicit coverage-gap counts. Their score and grade are unavailable, and the CLI returns 2 unless a critical finding requires exit 1.
+
+## Compare ways to run Caelo
+
+| Task | Local CLI | MCP server |
+| --- | --- | --- |
+| Start a scan | Run `npx caelo .` | Approve the scan in your editor |
+| Project access | Selected directory | Directory available to the server |
+| Output | Terminal report or JSON | Tool result returned to the editor |
+| CI | Documented exit codes | Use the CLI for batch jobs |
+
+Both use fixed rules. Your editor may send the tool result to its configured model provider.
+
+## Support and contribute
+
+If Caelo helped you find a problem, [star the repository](https://github.com/irthlabs/caelo). Report a false positive through the issue templates, or read [CONTRIBUTING.md](./CONTRIBUTING.md) to propose a rule with safe fixtures.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
