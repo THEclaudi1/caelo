@@ -1,6 +1,6 @@
 {
   "name": "caelo",
-  "description": "Caelo: free, local developer security scanner for AI-built products, by Irth Labs",
+  "description": "Caelo by Irth Labs. Local security checks and offline release evidence review.",
   "owner": {
     "name": "Irth Labs",
     "url": "https://www.irthlabs.com"
@@ -9,9 +9,16 @@
     {
       "name": "caelo",
       "source": "./plugins/caelo",
-      "description": "Run a free, local Caelo security scan from Claude Code: an MCP scanner plus a /caelo:scan command. Finds exposed keys and open databases; reads files only, uploads nothing.",
+      "description": "Scan local code with Caelo. Use /caelo:pocket to review a sanitized summary of existing security evidence for one commit.",
       "category": "security",
-      "tags": ["security", "scanner", "mcp", "secrets", "ai-apps"]
+      "tags": [
+        "security",
+        "scanner",
+        "mcp",
+        "secrets",
+        "release-review",
+        "pocket"
+      ]
     }
   ]
 }

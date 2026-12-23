@@ -750,7 +750,7 @@ test("shipped text follows the house rules: no long dashes, no banned words, onl
     if (rel !== "README.md") assert.deepEqual(text.match(/\$\d[\d,]*\d/g) ?? [], prices[rel] ?? [], `${rel} prices`);
   }
   const readme = readFileSync(path.join(ROOT, "README.md"), "utf8");
-  const allowed = new Set(["$39", "$99", "$249"]);
+  const allowed = new Set(["$39", "$99", "$249", "$999"]);
   for (const price of readme.match(/\$\d[\d,]*\d/g) ?? []) assert.ok(allowed.has(price), `README price ${price} is not on the price list`);
 });
 

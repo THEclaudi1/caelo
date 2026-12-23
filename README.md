@@ -28,7 +28,19 @@ The first run of `npx` may download the package. Once installed, Caelo reads fil
 
 [Review existing security evidence](./docs/pocket-review.md) for a specific commit. Pocket separates failed controls from missing records, summarizes supported reports locally and produces a printable HTML review. It does not run a live assessment.
 
-From this source checkout, build a standalone folder with `node scripts/build-pocket-preview.mjs ./pocket-dist`. Run `node ./pocket-dist/check-install.mjs` to verify the files and test the reviewer. The optional Claude Code command `/caelo:pocket` interprets a sanitized summary. Only share information that your model provider is allowed to receive.
+The **Pocket tier** costs **$999/month** and includes Guard for up to five repositories. [Check plan availability](https://caelo.sh/pocket). You can use the offline reviewer and manual summary skill without a subscription.
+
+Get the [local reviewer and checksum](https://caelo.sh/pocket#start) or read a [sample report](https://caelo.sh/reports/pocket-example). Extract the ZIP and run `node check-install.mjs` with Node.js 18 or newer.
+
+To add the manual summary skill to a project, select your assistant when prompted. This installs the instructions only. Use the local reviewer to create the summary. Skip Eve for now because its installer removes the manual invocation setting.
+
+```sh
+npx skills@1.12.2 add https://github.com/irthlabs/caelo/tree/master/plugins/caelo/skills/pocket --copy --no-telemetry
+```
+
+Claude Code users can instead load the included plugin from the extracted folder with `claude --plugin-dir ./plugins/caelo`. Enable only one Caelo plugin. Use `/caelo:pocket` with a sanitized summary and keep original reports, credentials and source code out of chat. Your model provider may receive the summary.
+
+From this source checkout, build the local reviewer with `node scripts/build-pocket-preview.mjs ./pocket-dist`. Run `node ./pocket-dist/check-install.mjs` to verify the files and test the reviewer.
 
 ## What the output looks like
 

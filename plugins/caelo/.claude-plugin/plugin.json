@@ -1,13 +1,13 @@
 {
   "name": "caelo",
   "version": "0.1.9",
-  "description": "Caelo security scanner: a local MCP server plus a /caelo:scan command. Finds exposed API keys, secrets leaked to the browser, and open databases in project code. Reads files only, uploads nothing.",
+  "description": "Scan local code with Caelo. Use /caelo:pocket to review a sanitized summary of existing security evidence for one commit.",
   "author": {
     "name": "Irth Labs",
     "url": "https://www.irthlabs.com"
   },
   "homepage": "https://caelo.sh",
-  "repository": "https://github.com/arthi-arumugam-git/caelo",
+  "repository": "https://github.com/irthlabs/caelo",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "keywords": [
@@ -18,7 +18,8 @@
     "api-keys",
     "supabase",
     "firebase",
-    "ai-apps"
+    "release-review",
+    "pocket"
   ],
   "network": {
     "hosts": [
